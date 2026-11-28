@@ -84,6 +84,8 @@ export interface Alert {
   message: string;
   timestamp: string;
   resolved: boolean;
+  resolutionAction?: string;
+  resolvedAt?: string;
   location: {
     lat: number;
     lng: number;

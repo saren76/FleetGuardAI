@@ -26,6 +26,9 @@ export interface StreamMetrics {
   criticalAlerts: number;
   compressionRatioPct: number;
   lastBatchLatencyMs: number;
+  rollingAvgSpeedKmh?: number;
+  peakSpeedKmh?: number;
+  maxDwellSeconds?: number;
 }
 
 interface StreamContextType {
@@ -47,7 +50,7 @@ interface StreamContextType {
   geofenceCounts: Record<string, number>;
   toggleSandboxFallback: () => void;
   reconnectStream: () => Promise<void>;
-  resolveAlert: (id: string) => Promise<void>;
+  resolveAlert: (id: string, resolutionAction?: string) => Promise<void>;
   toggleStream: () => Promise<void>;
   setStreamHz: (hz: number) => Promise<void>;
   toggleCondenseDedup: () => Promise<void>;
@@ -135,10 +138,12 @@ export const StreamProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             vehicleName: String(p.vehicle_name || 'Fleet Unit'),
             plateNumber: String(p.plate_number || 'KA-01-FG'),
             type:
-              item.type === 'overspeed'
-                ? 'overspeed'
-                : item.type === 'sudden_braking'
-                ? 'sudden_braking'
+              item.type === 'overspeed' ||
+              item.type === 'sudden_braking' ||
+              item.type === 'idle_extended' ||
+              item.type === 'battery_low' ||
+              item.type === 'route_deviation'
+                ? item.type
                 : 'geofence_breach',
             severity:
               item.severity === 'critical'
@@ -435,9 +440,15 @@ export const StreamProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   };
 
-  const resolveAlert = async (id: string) => {
-    await alertService.resolveAlert(id);
-    setAlerts((prev) => prev.map((a) => (a.id === id ? { ...a, resolved: true } : a)));
+  const resolveAlert = async (id: string, resolutionAction?: string) => {
+    const actionLabel = resolutionAction || 'Operator Acknowledged';
+    const resolvedAt = new Date().toLocaleTimeString('en-GB');
+    await alertService.resolveAlert(id, actionLabel);
+    setAlerts((prev) =>
+      prev.map((a) =>
+        a.id === id ? { ...a, resolved: true, resolutionAction: actionLabel, resolvedAt } : a
+      )
+    );
   };
 
   const toggleStream = async () => {

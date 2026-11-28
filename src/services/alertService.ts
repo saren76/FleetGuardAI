@@ -199,10 +199,12 @@ export const alertService = {
     return Promise.resolve(activeAlerts.filter((a) => !a.resolved).length);
   },
 
-  async resolveAlert(alertId: string): Promise<boolean> {
+  async resolveAlert(alertId: string, resolutionAction?: string): Promise<boolean> {
     const alert = activeAlerts.find((a) => a.id === alertId);
     if (alert) {
       alert.resolved = true;
+      alert.resolutionAction = resolutionAction || 'Operator Acknowledged';
+      alert.resolvedAt = new Date().toLocaleTimeString('en-GB');
       return Promise.resolve(true);
     }
     return Promise.resolve(false);

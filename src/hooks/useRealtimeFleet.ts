@@ -29,7 +29,7 @@ export interface UseRealtimeFleetReturn {
   metrics: StreamMetrics;
   geofenceCounts: Record<string, number>;
   overview: RealtimeFleetOverview;
-  resolveAlert: (id: string) => Promise<void>;
+  resolveAlert: (id: string, resolutionAction?: string) => Promise<void>;
   toggleSandboxFallback: () => void;
   reconnectStream: () => Promise<void>;
   toggleStream: () => Promise<void>;

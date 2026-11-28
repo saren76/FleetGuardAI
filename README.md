@@ -46,7 +46,9 @@ flowchart LR
 
 - `backend/telemetry_producer.py`: Standalone Python synthetic GPS generator producing JSON packets (`vehicle_id`, `latitude`, `longitude`, `speed_kmh`, `heading`, `fuel_or_battery_level`, `engine_status`, `timestamp`) with retry/reconnect logic and occasional simulated speed (`> 90 km/h`), sudden-stop, and restricted-zone breach anomalies.
 - `backend/condense_local_runner.py`: Local Kafka consumer/producer runner executing `condense/transforms.py` and forwarding sink payloads to the SSE bridge.
-- `condense/pipeline_spec.json`, `condense/transforms.py` & `condense/app/`: Deployed Condense Cloud stream transform application (`alexa-fleetguard-stream` v1.0.0, `Dockerfile` with offline `wheels/kafka_python_ng` support) performing coordinate sanitization, ray-casting polygon & bounding-box geofence evaluation, speed (`> 90 km/h`) / sudden-stop anomaly detection, and publishing enriched states to `alexa_geofence_alerts` with an HTTP `/health` & `/latest` endpoint.
+- `condense/pipeline_spec.json`, `condense/transforms.py` & `condense/app/`: Deployed Condense Cloud stream transform application (`alexa-fleetguard-stream` v1.0.1, `Dockerfile` with offline `wheels/kafka_python_ng` support) performing coordinate sanitization, ray-casting polygon & bounding-box geofence evaluation, 10-event sliding-window speed analytics (`rolling_avg_speed_kmh`, `peak_speed_kmh`), extended yard dwell detection (`EXTENDED_DWELL`), energy drop detection (`ENERGY_DROP`), and > 90 km/h / sudden-stop anomaly detection.
+- `tests/test_condense_transforms.py`: Automated `unittest` suite verifying stream sanitization, polygon geometry, deduplication, sliding windows, sudden braking, dwell, and energy drop rules.
+- `start_demo.ps1` & `start_demo.sh`: One-command cross-platform launchers starting the passive bridge, Kafka producer, Condense sink forwarder, and Vite frontend.
 - `schemas/vehicle_telemetry.schema.json` & `schemas/geofence_alert.schema.json`: Input and output JSON Schemas.
 - `server/streamServer.mjs`: Lightweight SSE + REST bridge (`http://127.0.0.1:8787`) serving live `alexa_vehicle_telemetry` and `alexa_geofence_alerts` events to the frontend (supports `BRIDGE_PASSIVE_MODE=true` so only live external Condense/Kafka sink events are forwarded).
 - `src/hooks/useRealtimeFleet.ts` & `src/context/StreamContext.tsx`: React streaming adapter ingesting live SSE/WebSocket payloads into Leaflet markers, movement trails, alert tables, and overview KPI cards, with a header status badge (`Live Condense Stream` vs `Simulated Sandbox Mode`).
@@ -82,7 +84,12 @@ Copy-Item .env.example .env
 | `CONDENSE_SINK_ONLY` | `false` (`true` with cloud Condense) | `true` reads `alexa_geofence_alerts` directly from Condense; `false` executes `condense/transforms.py` locally |
 | `VITE_STREAM_BRIDGE_URL` | `http://127.0.0.1:8787` | Frontend SSE/REST bridge base URL |
 
-### 3. Run Continuous Streaming Pipeline (Windows PowerShell)
+### 3. Run Continuous Streaming Pipeline (1-Command or Step-by-Step)
+You can start everything cleanly with the single launcher script:
+```powershell
+.\start_demo.ps1   # Windows PowerShell (or ./start_demo.sh on macOS/Linux)
+```
+Or run each stage manually:
 1. **Create virtual environment & install Python Kafka dependencies:**
    ```powershell
    python -m venv .venv
@@ -151,7 +158,7 @@ docker compose up --build
 - **AI Tools Disclosure:**
   - **Tool Used:** Antigravity (Gemini) coding assistant.
   - **What It Produced:** Refactored `useRealtimeFleet.ts` and `StreamContext.tsx`, scaffolded `backend/telemetry_producer.py`, `backend/condense_local_runner.py`, `condense/transforms.py`, JSON schemas (`schemas/`), `server/streamServer.mjs`, Docker configs, and documentation.
-  - **How We Verified It:** Validated Python syntax via `python -m py_compile`, executed unit assertions against `sanitize_telemetry` and `evaluate_geofences_and_anomalies` (`SPEED_VIOLATION` + `GEOFENCE_BREACH`), ran `npx tsc --noEmit` and `npm run build`, verified zero `setInterval` timers in `src/`, and tested live `/api/health` SSE bridge responses.
+  - **How We Verified It:** Validated automated Condense transform tests via `python -m unittest discover tests`, Python compilation via `py_compile`, Node syntax via `node --check server/streamServer.mjs`, TypeScript + Vite chunk-split build via `npx tsc --noEmit && npm run build`, passive `/api/condense-sink` health probes, and end-to-end Condense Cloud Kafka round-trips.
 
 ---
 

@@ -23,7 +23,15 @@
     "event_id": { "type": "string" },
     "event_type": {
       "type": "string",
-      "enum": ["TELEMETRY_ENRICHED", "GEOFENCE_ENTRY", "GEOFENCE_EXIT", "SPEED_VIOLATION", "SUDDEN_STOP"]
+      "enum": [
+        "TELEMETRY_ENRICHED",
+        "GEOFENCE_ENTRY",
+        "GEOFENCE_EXIT",
+        "SPEED_VIOLATION",
+        "SUDDEN_STOP",
+        "EXTENDED_DWELL",
+        "ENERGY_DROP"
+      ]
     },
     "vehicle_id": { "type": "string" },
     "vehicle_name": { "type": "string" },
@@ -55,7 +63,7 @@
           "alert_id": { "type": "string" },
           "type": {
             "type": "string",
-            "enum": ["geofence_breach", "overspeed", "sudden_braking", "route_deviation"]
+            "enum": ["geofence_breach", "overspeed", "sudden_braking", "route_deviation", "idle_extended", "battery_low"]
           },
           "severity": {
             "type": "string",
@@ -66,6 +74,15 @@
           "message": { "type": "string" },
           "timestamp": { "type": "string", "format": "date-time" }
         }
+      }
+    },
+    "window_metrics": {
+      "type": "object",
+      "properties": {
+        "window_size": { "type": "integer" },
+        "rolling_avg_speed_kmh": { "type": "number" },
+        "peak_speed_kmh": { "type": "number" },
+        "dwell_seconds": { "type": "number" }
       }
     },
     "processed_at": { "type": "string", "format": "date-time" },

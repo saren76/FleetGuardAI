@@ -112,6 +112,9 @@ const metrics = {
   speedAnomalies: 0,
   criticalAlerts: 0,
   lastBatchLatencyMs: 1.2,
+  rollingAvgSpeedKmh: 0,
+  peakSpeedKmh: 0,
+  maxDwellSeconds: 0,
 };
 
 function publishToTopic(topic, key, payload) {
@@ -525,6 +528,19 @@ const server = http.createServer(async (req, res) => {
         }
         if (evt.event_type === 'GEOFENCE_ENTRY' || evt.event_type === 'GEOFENCE_EXIT') {
           metrics.geofenceEvents++;
+        }
+      }
+
+      if (evt.window_metrics && typeof evt.window_metrics === 'object') {
+        const wm = evt.window_metrics;
+        if (typeof wm.rolling_avg_speed_kmh === 'number') {
+          metrics.rollingAvgSpeedKmh = wm.rolling_avg_speed_kmh;
+        }
+        if (typeof wm.peak_speed_kmh === 'number') {
+          metrics.peakSpeedKmh = wm.peak_speed_kmh;
+        }
+        if (typeof wm.dwell_seconds === 'number') {
+          metrics.maxDwellSeconds = wm.dwell_seconds;
         }
       }
 

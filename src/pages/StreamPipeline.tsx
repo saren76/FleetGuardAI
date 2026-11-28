@@ -235,7 +235,7 @@ export const StreamPipeline: React.FC = () => {
             <div className="text-[10px] text-[#0A7F75] dark:text-[#37D4C4] font-bold">3. CONDENSE TRANSFORM</div>
             <div className="font-bold text-[#0D1B1E] dark:text-[#E8F0EC] truncate">alexa-fleetguard-stream</div>
             <div className="text-[10px] text-[#4A5F5A] dark:text-[#97ACA6]">
-              Sanitize + Geo + &gt;90 km/h
+              Win Avg {metrics.rollingAvgSpeedKmh ?? overview.avgFleetSpeedKmh} km/h · Dwell {metrics.maxDwellSeconds ?? 0}s
             </div>
           </div>
           <div className="p-2.5 rounded-xl bg-[#5EE0A0]/10 border border-[#5EE0A0]/40">
