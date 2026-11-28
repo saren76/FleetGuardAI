@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fleetguard.ai/schemas/alexa_vehicle_telemetry.schema.json",
+  "title": "AlexaVehicleTelemetryEvent",
+  "description": "Input telemetry packet published to Kafka topic alexa_vehicle_telemetry",
+  "type": "object",
+  "required": [
+    "vehicle_id",
+    "latitude",
+    "longitude",
+    "speed_kmh",
+    "heading",
+    "fuel_or_battery_level",
+    "engine_status",
+    "timestamp"
+  ],
+  "properties": {
+    "vehicle_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Unique fleet unit identifier (also used as Kafka partition key)"
+    },
+    "latitude": {
+      "type": "number",
+      "minimum": -90,
+      "maximum": 90
+    },
+    "longitude": {
+      "type": "number",
+      "minimum": -180,
+      "maximum": 180
+    },
+    "speed_kmh": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 250
+    },
+    "heading": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 360
+    },
+    "fuel_or_battery_level": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "engine_status": {
+      "type": "string",
+      "enum": ["RUNNING", "IDLE", "MAINTENANCE", "OFF"]
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "plate_number": { "type": "string" },
+    "vehicle_name": { "type": "string" },
+    "driver_name": { "type": "string" },
+    "simulated_anomaly": {
+      "type": ["string", "null"]
+    }
+  },
+  "additionalProperties": true
+}
+

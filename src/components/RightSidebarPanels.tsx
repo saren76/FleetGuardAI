@@ -24,8 +24,6 @@ interface RightSidebarPanelsProps {
   onOpenInsights?: () => void;
 }
 
-const FLOW_NODES = [35, 48, 62, 85, 50, 95, 72, 88, 42, 92, 78, 66, 90, 58];
-
 export const RightSidebarPanels: React.FC<RightSidebarPanelsProps> = ({
   vehicles = [],
   statusFilter = 'all',
@@ -67,8 +65,12 @@ export const RightSidebarPanels: React.FC<RightSidebarPanelsProps> = ({
     onSelectCorridor?.(idx);
   };
 
-  const activeNodeVal = FLOW_NODES[activeNodeIdx] ?? 75;
-  const activeNodeSpeed = Math.round(32 + (activeNodeVal / 100) * 56);
+  const fallbackVelocities = vehicles.slice(0, 8);
+  const selectedBarIdx =
+    fallbackVelocities.length > 0 ? Math.min(activeNodeIdx, fallbackVelocities.length - 1) : 0;
+  const activeUnit = fallbackVelocities[selectedBarIdx];
+  const activeNodeVal = activeUnit ? Math.round(activeUnit.fuelLevelPercent) : 75;
+  const activeNodeSpeed = activeUnit ? Math.round(activeUnit.speedKmh) : 64;
 
   return (
     <div className="flex flex-col gap-3.5 select-none w-full">
@@ -272,30 +274,46 @@ export const RightSidebarPanels: React.FC<RightSidebarPanelsProps> = ({
             Live {region.countryCode}
           </span>
         </div>
-        <div className="text-[10px] font-mono text-[#4A5F5A] dark:text-[#97ACA6] mb-1">
-          Node #{activeNodeIdx + 1}: <b className="text-[#0D1B1E] dark:text-[#E8F0EC]">{activeNodeVal}%</b> flow ·{' '}
-          <b className="text-[#0E8F55] dark:text-[#5EE0A0]">{activeNodeSpeed} km/h</b>
+        <div className="text-[10px] font-mono text-[#4A5F5A] dark:text-[#97ACA6] mb-1 truncate">
+          {activeUnit ? activeUnit.plateNumber : `Unit #${selectedBarIdx + 1}`}:{' '}
+          <b className="text-[#0D1B1E] dark:text-[#E8F0EC]">{activeNodeVal}%</b> fuel ·{' '}
+          <b
+            className={
+              activeNodeSpeed > 90
+                ? 'text-[#C93216] dark:text-[#FF6A4D]'
+                : 'text-[#0E8F55] dark:text-[#5EE0A0]'
+            }
+          >
+            {activeNodeSpeed} km/h
+          </b>
         </div>
 
         <div className="h-20 w-full flex items-end gap-1.5 pt-2">
-          {FLOW_NODES.map((val, i) => {
-            const isActive = i === activeNodeIdx;
+          {(fallbackVelocities.length > 0 ? fallbackVelocities : []).map((u, i) => {
+            const isActive = i === selectedBarIdx;
+            const barHeight = Math.max(12, Math.min(100, Math.round(u.fuelLevelPercent)));
+            const isSpeeding = u.speedKmh > 90;
             return (
               <button
-                key={i}
+                key={u.id}
                 type="button"
-                onClick={() => setActiveNodeIdx(i)}
+                onClick={() => {
+                  setActiveNodeIdx(i);
+                  onSelectVehicle?.(u);
+                }}
                 onMouseEnter={() => setActiveNodeIdx(i)}
                 className="flex-1 h-full flex items-end group cursor-pointer border-0 bg-transparent p-0"
-                title={`Node ${i + 1}: ${val}%`}
+                title={`${u.name}: ${Math.round(u.fuelLevelPercent)}% fuel · ${Math.round(u.speedKmh)} km/h`}
               >
                 <div
                   className={`w-full rounded-sm transition-all ${
-                    isActive
+                    isSpeeding
+                      ? 'bg-[#FF6A4D] ring-1 ring-[#FF6A4D]'
+                      : isActive
                       ? 'bg-[#FFB800] ring-1 ring-[#FFB800]'
                       : 'bg-gradient-to-t from-[#37D4C4] via-[#5EE0A0] to-[#FFB800] opacity-75 group-hover:opacity-100'
                   }`}
-                  style={{ height: `${val}%`, minHeight: '6px' }}
+                  style={{ height: `${barHeight}%`, minHeight: '6px' }}
                 />
               </button>
             );

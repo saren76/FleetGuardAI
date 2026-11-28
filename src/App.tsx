@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { RegionProvider, useRegion } from './context/RegionContext';
+import { RegionProvider } from './context/RegionContext';
+import { StreamProvider } from './context/StreamContext';
 import { SlimSidebar, SlimNavKey } from './components/SlimSidebar';
 import { Header } from './components/Header';
 import { Dashboard } from './pages/Dashboard';
@@ -9,22 +10,18 @@ import { Tracking } from './pages/Tracking';
 import { Geofences } from './pages/Geofences';
 import { Alerts } from './pages/Alerts';
 import { AIInsights } from './pages/AIInsights';
+import { StreamPipeline } from './pages/StreamPipeline';
 import { LandingAuth } from './pages/LandingAuth';
 import { useRealtime } from './hooks/useRealtime';
-import { alertService } from './services/alertService';
+import { useRealtimeFleet } from './hooks/useRealtimeFleet';
 
 const AppWorkspace: React.FC = () => {
   const { user, logout } = useAuth();
-  const { regionVersion } = useRegion();
+  const { overview } = useRealtimeFleet();
   const [activeTab, setActiveTab] = useState<SlimNavKey>('realtime');
   const [selectedVehicleId, setSelectedVehicleId] = useState<string>('veh-001');
   const [focusTimestamp, setFocusTimestamp] = useState<number>(() => Date.now());
-  const [unresolvedAlertsCount, setUnresolvedAlertsCount] = useState<number>(4);
-  const { lastSync, refresh } = useRealtime('fleet-telemetry');
-
-  useEffect(() => {
-    alertService.getUnresolvedAlertsCount().then(setUnresolvedAlertsCount);
-  }, [activeTab, regionVersion]);
+  const { lastSync, refresh } = useRealtime('alexa_vehicle_telemetry');
 
   if (!user) {
     return <LandingAuth />;
@@ -52,6 +49,7 @@ const AppWorkspace: React.FC = () => {
               else if (tab === 'geofences') setActiveTab('dispatch');
               else if (tab === 'tracking') setActiveTab('vehicles');
               else if (tab === 'insights') setActiveTab('finance');
+              else if (tab === 'pipeline') setActiveTab('pipeline');
             }}
           />
         );
@@ -64,6 +62,8 @@ const AppWorkspace: React.FC = () => {
         return <Alerts />;
       case 'finance':
         return <AIInsights />;
+      case 'pipeline':
+        return <StreamPipeline />;
       case 'settings':
       default:
         return (
@@ -79,6 +79,7 @@ const AppWorkspace: React.FC = () => {
               else if (tab === 'geofences') setActiveTab('dispatch');
               else if (tab === 'tracking') setActiveTab('vehicles');
               else if (tab === 'insights') setActiveTab('finance');
+              else if (tab === 'pipeline') setActiveTab('pipeline');
             }}
           />
         );
@@ -97,7 +98,7 @@ const AppWorkspace: React.FC = () => {
         <Header
           onRefresh={refresh}
           lastSyncTime={lastSync}
-          unresolvedAlertsCount={unresolvedAlertsCount}
+          unresolvedAlertsCount={overview.openAlerts}
           user={user}
           onLogout={logout}
           onSelectTab={(tab) => {
@@ -121,7 +122,9 @@ export const App: React.FC = () => {
     <ThemeProvider>
       <AuthProvider>
         <RegionProvider>
-          <AppWorkspace />
+          <StreamProvider>
+            <AppWorkspace />
+          </StreamProvider>
         </RegionProvider>
       </AuthProvider>
     </ThemeProvider>

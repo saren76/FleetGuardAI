@@ -181,6 +181,12 @@ export const alertService = {
     activeAlerts = buildAlertsForRegion(region);
   },
 
+  pushLiveAlert(alert: Alert): void {
+    if (activeAlerts.some((a) => a.id === alert.id)) return;
+    activeAlerts.unshift(alert);
+    if (activeAlerts.length > 50) activeAlerts.pop();
+  },
+
   async getAlerts(): Promise<Alert[]> {
     return Promise.resolve([...activeAlerts]);
   },

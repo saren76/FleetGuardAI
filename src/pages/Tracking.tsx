@@ -4,7 +4,7 @@ import { geofenceService } from '../services/geofenceService';
 import { RealFleetMap } from '../components/RealFleetMap';
 import { VehicleCard } from '../components/VehicleCard';
 import { SimulationController } from '../components/SimulationController';
-import { useGpsSimulation } from '../hooks/useGpsSimulation';
+import { useRealtimeFleet } from '../hooks/useRealtimeFleet';
 import { useRegion } from '../context/RegionContext';
 import { Search, Filter, Compass, Radio } from 'lucide-react';
 
@@ -16,21 +16,22 @@ export const Tracking: React.FC = () => {
   const [selectedVehicleId, setSelectedVehicleId] = useState<string>('veh-001');
 
   const {
-    vehicles: simVehicles,
+    vehicles: liveVehicles,
     breadcrumbs,
-    isRunning,
-    speedMultiplier,
-    toggleSimulation,
-    resetSimulation,
-    setSpeedMultiplier,
-    triggerAnomaly,
-  } = useGpsSimulation();
+    isLiveCondenseStream,
+    streamRunning,
+    emitHz,
+    toggleStream,
+    reconnectStream,
+    setStreamHz,
+    injectAnomaly,
+  } = useRealtimeFleet();
 
   useEffect(() => {
     geofenceService.getGeofences().then((res) => setGeofences(res));
   }, [regionVersion]);
 
-  const filteredVehicles = simVehicles.filter((v) => {
+  const filteredVehicles = liveVehicles.filter((v) => {
     const matchesSearch =
       v.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       v.plateNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -41,17 +42,18 @@ export const Tracking: React.FC = () => {
   });
 
   const selectedVehicle =
-    simVehicles.find((v) => v.id === selectedVehicleId) || filteredVehicles[0];
+    liveVehicles.find((v) => v.id === selectedVehicleId) || filteredVehicles[0];
 
   return (
     <div className="space-y-5">
       <SimulationController
-        isRunning={isRunning}
-        speedMultiplier={speedMultiplier}
-        onToggle={toggleSimulation}
-        onReset={resetSimulation}
-        onSetMultiplier={setSpeedMultiplier}
-        onTriggerAnomaly={(type) => triggerAnomaly(type)}
+        isRunning={streamRunning}
+        speedMultiplier={emitHz}
+        isLiveStream={isLiveCondenseStream}
+        onToggle={() => void toggleStream()}
+        onReset={reconnectStream}
+        onSetMultiplier={(hz) => void setStreamHz(hz)}
+        onTriggerAnomaly={(type) => void injectAnomaly(type)}
       />
 
       <div className="bg-[#F7FAF7] dark:bg-[#111D21] p-4 rounded-2xl border border-[#BFCDC6] dark:border-[#25393F] shadow-sm flex flex-wrap items-center justify-between gap-4 transition-colors">
@@ -64,7 +66,8 @@ export const Tracking: React.FC = () => {
               Live Telemetry Fleet Tracking
             </h2>
             <p className="text-xs text-[#4A5F5A] dark:text-[#97ACA6]">
-              Interactive map tracking {simVehicles.length} vehicles across {region.displayName} ({region.scope})
+              Tracking {liveVehicles.length} vehicles across {region.displayName} ({region.scope}) via{' '}
+              {isLiveCondenseStream ? 'Condense SSE stream' : 'Simulated Sandbox fallback'}
             </p>
           </div>
         </div>

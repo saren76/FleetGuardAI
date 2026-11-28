@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { MapPin, Activity, Gauge, ShieldAlert } from 'lucide-react';
+import { MapPin, Activity, Gauge, ShieldAlert, Layers } from 'lucide-react';
 import { RealFleetMap } from '../components/RealFleetMap';
 import {
   VehicleListDrawer,
@@ -9,7 +9,7 @@ import {
 import { LowerTelemetryBar } from '../components/LowerTelemetryBar';
 import { RightSidebarPanels } from '../components/RightSidebarPanels';
 import { SimulationController } from '../components/SimulationController';
-import { useGpsSimulation } from '../hooks/useGpsSimulation';
+import { useRealtimeFleet } from '../hooks/useRealtimeFleet';
 import { geofenceService } from '../services/geofenceService';
 import { useRegion } from '../context/RegionContext';
 import { gpsSimulator } from '../simulation/gpsSimulator';
@@ -29,6 +29,21 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onSelectVehicleId,
 }) => {
   const { region, regionVersion } = useRegion();
+  const {
+    vehicles,
+    breadcrumbs,
+    isLiveCondenseStream,
+    streamStatusLabel,
+    streamRunning,
+    emitHz,
+    metrics,
+    overview,
+    toggleStream,
+    setStreamHz,
+    reconnectStream,
+    injectAnomaly,
+  } = useRealtimeFleet();
+
   const [localSelectedVehicleId, setLocalSelectedVehicleId] = useState<string>('veh-001');
   const [localFocusTimestamp, setLocalFocusTimestamp] = useState<number>(0);
   const [geofences, setGeofences] = useState<Geofence[]>([]);
@@ -38,17 +53,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
   const activeSelectedId = externalSelectedId || localSelectedVehicleId;
   const effectiveFocusTimestamp = Math.max(focusTimestamp || 0, localFocusTimestamp);
-
-  const {
-    vehicles,
-    breadcrumbs,
-    isRunning,
-    speedMultiplier,
-    toggleSimulation,
-    resetSimulation,
-    setSpeedMultiplier,
-    triggerAnomaly,
-  } = useGpsSimulation();
 
   useEffect(() => {
     geofenceService.getGeofences().then((res) => setGeofences(res));
@@ -90,18 +94,19 @@ export const Dashboard: React.FC<DashboardProps> = ({
   return (
     <div className="flex flex-col gap-3.5 select-none w-full">
       <SimulationController
-        isRunning={isRunning}
-        speedMultiplier={speedMultiplier}
-        onToggle={toggleSimulation}
-        onReset={resetSimulation}
-        onSetMultiplier={setSpeedMultiplier}
+        isRunning={streamRunning}
+        speedMultiplier={emitHz}
+        isLiveStream={isLiveCondenseStream}
+        onToggle={() => void toggleStream()}
+        onReset={reconnectStream}
+        onSetMultiplier={(hz) => void setStreamHz(hz)}
         onTriggerAnomaly={(type) => {
-          triggerAnomaly(type);
+          void injectAnomaly(type);
           onNavigateTab?.('alerts');
         }}
       />
 
-      {/* Regional Fleet Analysis Strip */}
+      {/* Regional Fleet Analysis Strip + Live Stream Metrics */}
       <div className="bg-[#F7FAF7] dark:bg-[#111D21] border border-[#BFCDC6] dark:border-[#25393F] rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm transition-colors">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -111,6 +116,17 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <span className="text-xs font-bold text-[#0D1B1E] dark:text-[#E8F0EC]">
               {region.displayName}
             </span>
+            <button
+              type="button"
+              onClick={() => onNavigateTab?.('pipeline')}
+              className={`font-mono text-[10px] font-bold px-2 py-0.5 rounded-full border cursor-pointer ${
+                isLiveCondenseStream
+                  ? 'bg-[#5EE0A0]/15 text-[#0E8F55] dark:text-[#5EE0A0] border-[#5EE0A0]/35'
+                  : 'bg-[#FFB800]/15 text-[#855000] dark:text-[#FFC933] border-[#FFB800]/40'
+              }`}
+            >
+              {streamStatusLabel}
+            </button>
           </div>
           <p className="text-xs text-[#4A5F5A] dark:text-[#97ACA6] mt-1 truncate">
             {region.analysis.summary}
@@ -119,34 +135,42 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
         <div className="flex flex-wrap items-center gap-4 text-xs font-mono shrink-0">
           <div className="flex items-center gap-1.5">
-            <Activity className="h-3.5 w-3.5 text-[#0A7F75] dark:text-[#37D4C4]" />
-            <span className="text-[#4A5F5A] dark:text-[#97ACA6]">Congestion:</span>
+            <Activity className="h-3.5 w-3.5 text-[#0E8F55] dark:text-[#5EE0A0]" />
+            <span className="text-[#4A5F5A] dark:text-[#97ACA6]">Active Vehicles:</span>
             <span className="font-bold text-[#0D1B1E] dark:text-[#E8F0EC]">
-              {region.analysis.congestionIndex}/100
+              {overview.activeVehicles}
             </span>
           </div>
           <div className="flex items-center gap-1.5">
-            <Gauge className="h-3.5 w-3.5 text-[#0E8F55] dark:text-[#5EE0A0]" />
-            <span className="text-[#4A5F5A] dark:text-[#97ACA6]">Avg:</span>
-            <span className="font-bold text-[#0D1B1E] dark:text-[#E8F0EC]">
-              {region.analysis.avgSpeedKmh} km/h
+            <Gauge className="h-3.5 w-3.5 text-[#855000] dark:text-[#FFB800]" />
+            <span className="text-[#4A5F5A] dark:text-[#97ACA6]">Speed Anomalies:</span>
+            <span className="font-bold text-[#855000] dark:text-[#FFB800]">
+              {overview.speedAnomalies}
             </span>
           </div>
           <div className="flex items-center gap-1.5">
-            <ShieldAlert className="h-3.5 w-3.5 text-[#855000] dark:text-[#FFB800]" />
-            <span className="text-[#4A5F5A] dark:text-[#97ACA6]">Risk:</span>
+            <span className="text-[#4A5F5A] dark:text-[#97ACA6]">Safety Score:</span>
             <span
               className={`font-bold ${
-                region.analysis.riskLevel === 'Elevated'
-                  ? 'text-[#C93216] dark:text-[#FF6A4D]'
-                  : region.analysis.riskLevel === 'Moderate'
-                  ? 'text-[#855000] dark:text-[#FFB800]'
-                  : 'text-[#0E8F55] dark:text-[#5EE0A0]'
+                overview.fleetSafetyScore >= 85
+                  ? 'text-[#0E8F55] dark:text-[#5EE0A0]'
+                  : 'text-[#855000] dark:text-[#FFB800]'
               }`}
             >
-              {region.analysis.riskLevel}
+              {overview.fleetSafetyScore}%
             </span>
           </div>
+          <button
+            type="button"
+            onClick={() => onNavigateTab?.('alerts')}
+            className="flex items-center gap-1.5 cursor-pointer hover:underline"
+          >
+            <ShieldAlert className="h-3.5 w-3.5 text-[#C93216] dark:text-[#FF6A4D]" />
+            <span className="text-[#4A5F5A] dark:text-[#97ACA6]">Open Alerts:</span>
+            <span className="font-bold text-[#C93216] dark:text-[#FF6A4D]">
+              {overview.openAlerts}
+            </span>
+          </button>
         </div>
       </div>
 
@@ -173,7 +197,18 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </div>
 
             <div className="flex items-center gap-2">
-              <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#E3EAE5] dark:bg-[#0D181B] border border-[#BFCDC6] dark:border-[#25393F] text-xs font-mono text-[#4A5F5A] dark:text-[#97ACA6] max-w-[230px]">
+              <button
+                type="button"
+                onClick={() => onNavigateTab?.('pipeline')}
+                title="Open Condense & Kafka Stream Inspector"
+                className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#E3EAE5] dark:bg-[#0D181B] border border-[#BFCDC6] dark:border-[#25393F] hover:border-[#FFB800] text-xs font-mono text-[#0D1B1E] dark:text-[#E8F0EC] cursor-pointer transition-colors"
+              >
+                <Layers className="h-3.5 w-3.5 text-[#855000] dark:text-[#FFB800]" />
+                <span>
+                  {isLiveCondenseStream ? 'Condense SSE' : 'Sandbox'}: {metrics.condensedPublished}
+                </span>
+              </button>
+              <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#E3EAE5] dark:bg-[#0D181B] border border-[#BFCDC6] dark:border-[#25393F] text-xs font-mono text-[#4A5F5A] dark:text-[#97ACA6] max-w-[200px]">
                 <MapPin className="h-3.5 w-3.5 text-[#0A7F75] dark:text-[#37D4C4] shrink-0" />
                 <span className="truncate">
                   {selectedCorridorIdx !== null
@@ -181,9 +216,21 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     : region.corridors[0]}
                 </span>
               </div>
-              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#0E8F55]/10 dark:bg-[#5EE0A0]/10 border border-[#0E8F55]/30 dark:border-[#5EE0A0]/30 text-xs font-mono font-semibold text-[#0E8F55] dark:text-[#5EE0A0]">
-                <span className="h-2 w-2 rounded-full bg-[#0E8F55] dark:bg-[#5EE0A0] animate-ping" />
-                <span>Live GPS</span>
+              <div
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-mono font-semibold ${
+                  isLiveCondenseStream
+                    ? 'bg-[#0E8F55]/10 dark:bg-[#5EE0A0]/10 border-[#0E8F55]/30 dark:border-[#5EE0A0]/30 text-[#0E8F55] dark:text-[#5EE0A0]'
+                    : 'bg-[#FFB800]/15 border-[#FFB800]/40 text-[#855000] dark:text-[#FFC933]'
+                }`}
+              >
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    isLiveCondenseStream
+                      ? 'bg-[#0E8F55] dark:bg-[#5EE0A0] animate-ping'
+                      : 'bg-[#FFB800]'
+                  }`}
+                />
+                <span>{isLiveCondenseStream ? 'Live GPS' : 'Sandbox'}</span>
               </div>
             </div>
           </div>

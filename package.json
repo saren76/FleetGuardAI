@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "stream": "node server/streamServer.mjs",
     "build": "tsc && vite build",
     "preview": "vite preview"
   },

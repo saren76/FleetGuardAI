@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import { isSupabaseConfigured } from '../lib/supabase';
 
 export interface RealtimeStatus {
@@ -10,33 +10,21 @@ export interface RealtimeStatus {
 }
 
 /**
- * Reusable hook for managing live telemetry synchronization state.
- * Gracefully provides mock-polling updates when running without external Supabase websocket.
+ * Event-driven sync metadata hook (no local setInterval polling).
  */
-export function useRealtime(channelName: string = 'fleet-telemetry'): RealtimeStatus {
-  const [isConnected] = useState<boolean>(true);
-  const [lastSync, setLastSync] = useState<Date>(new Date());
+export function useRealtime(channelName: string = 'alexa_vehicle_telemetry'): RealtimeStatus {
+  const [lastSync, setLastSync] = useState<Date>(() => new Date());
   const isMock = !isSupabaseConfigured();
 
   const refresh = useCallback(() => {
     setLastSync(new Date());
   }, []);
 
-  useEffect(() => {
-    // Milestone 1 heartbeat timer simulating live stream connectivity
-    const interval = setInterval(() => {
-      setLastSync(new Date());
-    }, 15000);
-
-    return () => clearInterval(interval);
-  }, [channelName]);
-
   return {
-    isConnected,
+    isConnected: true,
     lastSync,
-    statusText: isMock ? 'Connected (Simulated Telemetry)' : 'Live Channel Connected',
+    statusText: isMock ? `Stream Channel (${channelName})` : `Live Channel (${channelName})`,
     isMockMode: isMock,
     refresh,
   };
 }
-

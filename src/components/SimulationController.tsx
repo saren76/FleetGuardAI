@@ -14,6 +14,7 @@ import {
 interface SimulationControllerProps {
   isRunning: boolean;
   speedMultiplier: number;
+  isLiveStream?: boolean;
   onToggle: () => void;
   onReset: () => void;
   onSetMultiplier: (multiplier: number) => void;
@@ -23,6 +24,7 @@ interface SimulationControllerProps {
 export const SimulationController: React.FC<SimulationControllerProps> = ({
   isRunning,
   speedMultiplier,
+  isLiveStream = false,
   onToggle,
   onReset,
   onSetMultiplier,
@@ -32,7 +34,6 @@ export const SimulationController: React.FC<SimulationControllerProps> = ({
 
   return (
     <div className="bg-[#F7FAF7] dark:bg-[#111D21] rounded-2xl border border-[#BFCDC6] dark:border-[#25393F] p-3 shadow-sm flex flex-wrap items-center justify-between gap-3 text-xs transition-colors">
-      {/* Left: Simulation Engine Status & Play/Pause */}
       <div className="flex items-center gap-3">
         <button
           onClick={onToggle}
@@ -45,19 +46,19 @@ export const SimulationController: React.FC<SimulationControllerProps> = ({
           {isRunning ? (
             <>
               <Pause className="h-3.5 w-3.5 fill-current" />
-              <span>Pause Sim</span>
+              <span>{isLiveStream ? 'Pause Stream' : 'Pause Sandbox'}</span>
             </>
           ) : (
             <>
               <Play className="h-3.5 w-3.5 fill-current" />
-              <span>Simulate Movement</span>
+              <span>{isLiveStream ? 'Resume Stream' : 'Resume Stream'}</span>
             </>
           )}
         </button>
 
         <button
           onClick={onReset}
-          title="Reset Simulation Positions"
+          title={isLiveStream ? 'Reconnect Live Condense Stream' : 'Attempt Live Stream Reconnect'}
           className="p-2 rounded-xl bg-[#E3EAE5] dark:bg-[#0D181B] text-[#4A5F5A] dark:text-[#97ACA6] hover:text-[#0D1B1E] dark:hover:text-[#E8F0EC] border border-[#BFCDC6] dark:border-[#25393F] transition-colors cursor-pointer"
         >
           <RotateCcw className="h-4 w-4" />
@@ -67,39 +68,41 @@ export const SimulationController: React.FC<SimulationControllerProps> = ({
           <div className="flex items-center gap-1.5">
             <span
               className={`h-2 w-2 rounded-full ${
-                isRunning
+                isLiveStream && isRunning
                   ? 'bg-[#0E8F55] dark:bg-[#5EE0A0] animate-ping'
-                  : 'bg-[#4A5F5A] dark:bg-[#97ACA6]'
+                  : 'bg-[#FFB800]'
               }`}
             />
             <span className="font-mono text-[11px] text-[#4A5F5A] dark:text-[#97ACA6] font-semibold">
-              {isRunning ? 'GPS Telemetry Active' : 'Simulation Standby'}
+              {isLiveStream
+                ? isRunning
+                  ? 'Ingesting alexa_vehicle_telemetry'
+                  : 'Condense Stream Paused'
+                : 'Simulated Sandbox Fallback'}
             </span>
           </div>
         </div>
       </div>
 
-      {/* Center: Speed Multiplier */}
       <div className="flex items-center gap-1.5 bg-[#E3EAE5] dark:bg-[#0D181B] p-1 rounded-xl border border-[#BFCDC6] dark:border-[#25393F]">
         <span className="font-mono text-[10px] text-[#4A5F5A] dark:text-[#97ACA6] uppercase font-semibold px-2">
-          Speed
+          Stream Rate
         </span>
-        {[1, 2, 5].map((multiplier) => (
+        {[1, 2, 5].map((hz) => (
           <button
-            key={multiplier}
-            onClick={() => onSetMultiplier(multiplier)}
+            key={hz}
+            onClick={() => onSetMultiplier(hz)}
             className={`px-2.5 py-1 rounded-lg font-mono font-bold transition-colors cursor-pointer ${
-              speedMultiplier === multiplier
+              speedMultiplier === hz
                 ? 'bg-[#FFB800] text-[#1A1300]'
                 : 'text-[#4A5F5A] dark:text-[#97ACA6] hover:text-[#0D1B1E] dark:hover:text-[#E8F0EC]'
             }`}
           >
-            {multiplier}x
+            {hz} Hz
           </button>
         ))}
       </div>
 
-      {/* Right: Anomaly Injection Triggers */}
       <div className="relative">
         <button
           onClick={() => setShowAnomalyMenu(!showAnomalyMenu)}
@@ -128,7 +131,7 @@ export const SimulationController: React.FC<SimulationControllerProps> = ({
               <div>
                 <div className="font-bold text-xs leading-none">Overspeed Spike</div>
                 <div className="text-[10px] text-[#4A5F5A] dark:text-[#97ACA6]">
-                  Trigger 114 km/h highway breach
+                  Trigger 108 km/h violation (&gt;90 km/h)
                 </div>
               </div>
             </button>
@@ -144,7 +147,7 @@ export const SimulationController: React.FC<SimulationControllerProps> = ({
               <div>
                 <div className="font-bold text-xs leading-none">Geofence Drift</div>
                 <div className="text-[10px] text-[#4A5F5A] dark:text-[#97ACA6]">
-                  Exit designated hub boundary
+                  Enter restricted cargo perimeter
                 </div>
               </div>
             </button>
@@ -158,9 +161,9 @@ export const SimulationController: React.FC<SimulationControllerProps> = ({
             >
               <OctagonAlert className="h-4 w-4 text-[#0A7F75] dark:text-[#37D4C4] shrink-0" />
               <div>
-                <div className="font-bold text-xs leading-none">Emergency Decel</div>
+                <div className="font-bold text-xs leading-none">Sudden Stop</div>
                 <div className="text-[10px] text-[#4A5F5A] dark:text-[#97ACA6]">
-                  Harsh braking 88 to 12 km/h
+                  Emergency decel to 5 km/h
                 </div>
               </div>
             </button>

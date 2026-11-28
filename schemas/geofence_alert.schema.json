@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fleetguard.ai/schemas/alexa_geofence_alerts.schema.json",
+  "title": "AlexaGeofenceAlertOutput",
+  "description": "Output enriched vehicle state and triggered anomaly/geofence event emitted by Condense pipeline to alexa_geofence_alerts",
+  "type": "object",
+  "required": [
+    "event_id",
+    "event_type",
+    "vehicle_id",
+    "latitude",
+    "longitude",
+    "speed_kmh",
+    "heading",
+    "fuel_or_battery_level",
+    "engine_status",
+    "inside_geofences",
+    "alerts",
+    "processed_at",
+    "pipeline_stage"
+  ],
+  "properties": {
+    "event_id": { "type": "string" },
+    "event_type": {
+      "type": "string",
+      "enum": ["TELEMETRY_ENRICHED", "GEOFENCE_ENTRY", "GEOFENCE_EXIT", "SPEED_VIOLATION", "SUDDEN_STOP"]
+    },
+    "vehicle_id": { "type": "string" },
+    "vehicle_name": { "type": "string" },
+    "plate_number": { "type": "string" },
+    "latitude": { "type": "number" },
+    "longitude": { "type": "number" },
+    "speed_kmh": { "type": "number" },
+    "heading": { "type": "number" },
+    "fuel_or_battery_level": { "type": "number" },
+    "engine_status": { "type": "string" },
+    "inside_geofences": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["geofence_id", "geofence_name", "category"],
+        "properties": {
+          "geofence_id": { "type": "string" },
+          "geofence_name": { "type": "string" },
+          "category": { "type": "string" }
+        }
+      }
+    },
+    "alerts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["alert_id", "type", "severity", "message", "timestamp"],
+        "properties": {
+          "alert_id": { "type": "string" },
+          "type": {
+            "type": "string",
+            "enum": ["geofence_breach", "overspeed", "sudden_braking", "route_deviation"]
+          },
+          "severity": {
+            "type": "string",
+            "enum": ["critical", "high", "medium", "low"]
+          },
+          "geofence_id": { "type": ["string", "null"] },
+          "geofence_name": { "type": ["string", "null"] },
+          "message": { "type": "string" },
+          "timestamp": { "type": "string", "format": "date-time" }
+        }
+      }
+    },
+    "processed_at": { "type": "string", "format": "date-time" },
+    "pipeline_stage": { "type": "string" }
+  }
+}
+

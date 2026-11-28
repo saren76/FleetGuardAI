@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Geofence, GeofenceCategory } from '../types';
 import { geofenceService } from '../services/geofenceService';
 import { useRegion } from '../context/RegionContext';
+import { useStream } from '../context/StreamContext';
 import { Radio, Plus, ShieldCheck, MapPin, X } from 'lucide-react';
 
 const CATEGORY_COLORS: Record<GeofenceCategory, string> = {
@@ -13,6 +14,7 @@ const CATEGORY_COLORS: Record<GeofenceCategory, string> = {
 
 export const Geofences: React.FC = () => {
   const { region, regionVersion } = useRegion();
+  const { geofenceCounts } = useStream();
   const [geofences, setGeofences] = useState<Geofence[]>([]);
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [showCreateModal, setShowCreateModal] = useState<boolean>(false);
@@ -46,7 +48,15 @@ export const Geofences: React.FC = () => {
       description:
         newDesc.trim() || `Custom operational perimeter configured for ${region.name}.`,
     });
-    setGeofences((prev) => [created, ...prev]);
+    const nextList = [created, ...geofences];
+    setGeofences(nextList);
+    const streamBase =
+      (import.meta.env.VITE_STREAM_BRIDGE_URL as string | undefined) || 'http://127.0.0.1:8787';
+    fetch(`${streamBase}/api/region`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ region, geofences: nextList }),
+    }).catch(() => undefined);
     setNewName('');
     setNewDesc('');
     setShowCreateModal(false);
@@ -140,7 +150,9 @@ export const Geofences: React.FC = () => {
                     Inside Perimeter
                   </span>
                   <span className="font-mono font-bold text-[#0E8F55] dark:text-[#5EE0A0]">
-                    {geo.currentVehicleCount} Units
+                    {geofenceCounts[geo.id] !== undefined
+                      ? `${geofenceCounts[geo.id]} Live`
+                      : `${geo.currentVehicleCount} Units`}
                   </span>
                 </div>
                 <div>

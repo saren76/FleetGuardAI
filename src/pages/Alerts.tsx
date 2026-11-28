@@ -1,7 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Alert } from '../types';
-import { alertService } from '../services/alertService';
-import { useRegion } from '../context/RegionContext';
+import React, { useState } from 'react';
+import { useRealtimeFleet } from '../hooks/useRealtimeFleet';
 import {
   ShieldAlert,
   AlertTriangle,
@@ -14,21 +12,9 @@ import {
 } from 'lucide-react';
 
 export const Alerts: React.FC = () => {
-  const { regionVersion } = useRegion();
-  const [alerts, setAlerts] = useState<Alert[]>([]);
+  const { alerts, resolveAlert, isLiveCondenseStream, streamStatusLabel } = useRealtimeFleet();
   const [severityFilter, setSeverityFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'open' | 'resolved'>('all');
-
-  useEffect(() => {
-    alertService.getAlerts().then((res) => setAlerts(res));
-  }, [regionVersion]);
-
-  const handleResolve = async (id: string) => {
-    await alertService.resolveAlert(id);
-    setAlerts((prev) =>
-      prev.map((a) => (a.id === id ? { ...a, resolved: true } : a))
-    );
-  };
 
   const filtered = alerts.filter((a) => {
     const matchesSeverity = severityFilter === 'all' || a.severity === severityFilter;
@@ -99,13 +85,13 @@ export const Alerts: React.FC = () => {
         <div className="bg-[#F7FAF7] dark:bg-[#111D21] p-4 rounded-2xl border border-[#37D4C4]/40 flex items-center justify-between">
           <div>
             <span className="font-mono text-xs text-[#4A5F5A] dark:text-[#97ACA6] font-semibold uppercase">
-              Mean Resolution
+              Stream Source
             </span>
-            <div className="text-2xl font-extrabold text-[#0A7F75] dark:text-[#37D4C4] font-mono mt-1">
-              4.2 min
+            <div className="text-sm font-extrabold text-[#0A7F75] dark:text-[#37D4C4] font-mono mt-1">
+              {isLiveCondenseStream ? 'alexa_geofence_alerts' : 'Local Fallback'}
             </div>
-            <span className="text-[11px] text-[#0A7F75] dark:text-[#37D4C4]">
-              Target: &lt; 10 min
+            <span className="text-[11px] text-[#4A5F5A] dark:text-[#97ACA6]">
+              {streamStatusLabel}
             </span>
           </div>
           <div className="p-3 rounded-xl bg-[#37D4C4]/15 text-[#0A7F75] dark:text-[#37D4C4] border border-[#37D4C4]/30">
@@ -128,10 +114,11 @@ export const Alerts: React.FC = () => {
               <button
                 key={st}
                 onClick={() => setStatusFilter(st)}
-                className={`px-3 py-1 rounded-lg text-xs font-mono font-semibold capitalize transition-colors cursor-pointer ${statusFilter === st
+                className={`px-3 py-1 rounded-lg text-xs font-mono font-semibold capitalize transition-colors cursor-pointer ${
+                  statusFilter === st
                     ? 'bg-[#37D4C4] text-[#091113]'
                     : 'text-[#4A5F5A] dark:text-[#97ACA6] hover:text-[#0D1B1E] dark:hover:text-[#E8F0EC]'
-                  }`}
+                }`}
               >
                 {st}
               </button>
@@ -144,10 +131,11 @@ export const Alerts: React.FC = () => {
               <button
                 key={sev}
                 onClick={() => setSeverityFilter(sev)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-mono font-semibold capitalize transition-colors cursor-pointer ${severityFilter === sev
+                className={`px-2.5 py-1 rounded-lg text-xs font-mono font-semibold capitalize transition-colors cursor-pointer ${
+                  severityFilter === sev
                     ? 'bg-[#FFB800] text-[#1A1300]'
                     : 'text-[#4A5F5A] dark:text-[#97ACA6] hover:text-[#0D1B1E] dark:hover:text-[#E8F0EC]'
-                  }`}
+                }`}
               >
                 {sev}
               </button>
@@ -166,19 +154,21 @@ export const Alerts: React.FC = () => {
             filtered.map((alert) => (
               <div
                 key={alert.id}
-                className={`p-4 md:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-colors ${alert.resolved
+                className={`p-4 md:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-colors ${
+                  alert.resolved
                     ? 'opacity-65 bg-[#EDF2EE]/60 dark:bg-[#0D181B]/60'
                     : 'hover:bg-[#E3EAE5]/60 dark:hover:bg-[#172A2F]/60'
-                  }`}
+                }`}
               >
                 <div className="flex items-start gap-3.5">
                   <div
-                    className={`p-2.5 rounded-xl shrink-0 mt-0.5 ${alert.severity === 'critical'
+                    className={`p-2.5 rounded-xl shrink-0 mt-0.5 ${
+                      alert.severity === 'critical'
                         ? 'bg-[#FF6A4D]/15 text-[#C93216] dark:text-[#FF6A4D] border border-[#FF6A4D]/30'
                         : alert.severity === 'high'
-                          ? 'bg-[#FFB800]/15 text-[#855000] dark:text-[#FFB800] border border-[#FFB800]/30'
-                          : 'bg-[#37D4C4]/15 text-[#0A7F75] dark:text-[#37D4C4] border border-[#37D4C4]/30'
-                      }`}
+                        ? 'bg-[#FFB800]/15 text-[#855000] dark:text-[#FFB800] border border-[#FFB800]/30'
+                        : 'bg-[#37D4C4]/15 text-[#0A7F75] dark:text-[#37D4C4] border border-[#37D4C4]/30'
+                    }`}
                   >
                     <AlertTriangle className="h-5 w-5" />
                   </div>
@@ -192,12 +182,13 @@ export const Alerts: React.FC = () => {
                         {alert.plateNumber}
                       </span>
                       <span
-                        className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full uppercase ${alert.severity === 'critical'
+                        className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full uppercase ${
+                          alert.severity === 'critical'
                             ? 'bg-[#FF6A4D]/20 text-[#C93216] dark:text-[#FF6A4D] border border-[#FF6A4D]/30'
                             : alert.severity === 'high'
-                              ? 'bg-[#FFB800]/20 text-[#855000] dark:text-[#FFB800] border border-[#FFB800]/30'
-                              : 'bg-[#37D4C4]/20 text-[#0A7F75] dark:text-[#37D4C4] border border-[#37D4C4]/30'
-                          }`}
+                            ? 'bg-[#FFB800]/20 text-[#855000] dark:text-[#FFB800] border border-[#FFB800]/30'
+                            : 'bg-[#37D4C4]/20 text-[#0A7F75] dark:text-[#37D4C4] border border-[#37D4C4]/30'
+                        }`}
                       >
                         {alert.severity}
                       </span>
@@ -228,7 +219,7 @@ export const Alerts: React.FC = () => {
                     </span>
                   ) : (
                     <button
-                      onClick={() => handleResolve(alert.id)}
+                      onClick={() => void resolveAlert(alert.id)}
                       className="px-4 py-2 rounded-xl bg-[#FFB800] text-[#1A1300] hover:brightness-105 font-display text-sm tracking-wider uppercase font-bold transition-all flex items-center gap-1.5 cursor-pointer"
                     >
                       <Check className="h-4 w-4" />

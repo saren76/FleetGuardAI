@@ -14,6 +14,7 @@ import {
 import { useTheme } from '../context/ThemeContext';
 import { AuthUser } from '../context/AuthContext';
 import { useRegion } from '../context/RegionContext';
+import { useRealtimeFleet } from '../hooks/useRealtimeFleet';
 import { FleetRegion, searchLocations } from '../services/regionService';
 import { GlobalSearch } from './GlobalSearch';
 import { BrandMark } from './BrandMark';
@@ -31,7 +32,7 @@ interface HeaderProps {
 }
 
 export const Header: React.FC<HeaderProps> = ({
-  unresolvedAlertsCount = 2,
+  unresolvedAlertsCount,
   user,
   onLogout,
   onSelectTab,
@@ -41,6 +42,16 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const { theme, toggleTheme } = useTheme();
   const { region, presetRegions, selectRegion } = useRegion();
+  const {
+    isLiveCondenseStream,
+    streamStatusLabel,
+    isSandboxMode,
+    overview,
+    toggleSandboxFallback,
+    reconnectStream,
+  } = useRealtimeFleet();
+
+  const alertBadgeCount = unresolvedAlertsCount ?? overview.openAlerts;
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [regionMenuOpen, setRegionMenuOpen] = useState(false);
@@ -84,6 +95,14 @@ export const Header: React.FC<HeaderProps> = ({
     selectRegion(next);
     setRegionMenuOpen(false);
     setLocQuery('');
+  };
+
+  const handleStreamBadgeClick = () => {
+    if (isLiveCondenseStream || isSandboxMode) {
+      toggleSandboxFallback();
+    } else {
+      reconnectStream();
+    }
   };
 
   const displayName = user?.name || 'Fleet Operator';
@@ -209,7 +228,7 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </div>
 
-      {/* Center Interactive Global Search Bar (Vehicles + Locations + Geofences + Corridors) */}
+      {/* Center Interactive Global Search Bar */}
       <div className="flex-1 max-w-md mx-2 md:mx-4 hidden md:block">
         <GlobalSearch
           onSelectVehicle={onSelectVehicle}
@@ -219,8 +238,34 @@ export const Header: React.FC<HeaderProps> = ({
         />
       </div>
 
-      {/* Right Controls: Theme Toggle + Notifications + User Menu */}
-      <div className="flex items-center gap-3 shrink-0">
+      {/* Right Controls: Stream Connection Status Badge + Theme Toggle + Notifications + User Menu */}
+      <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+        {/* Stream Connection Status Indicator & Fallback Toggle */}
+        <button
+          type="button"
+          onClick={handleStreamBadgeClick}
+          title={
+            isLiveCondenseStream
+              ? 'Receiving live Kafka/Condense SSE events — click to switch to Simulated Sandbox Mode'
+              : isSandboxMode
+              ? 'Simulated Sandbox Mode active — click to reconnect to Live Condense Stream'
+              : 'External stream disconnected (Simulated Sandbox Mode fallback) — click to retry Live Condense Stream'
+          }
+          className={`flex items-center gap-2 px-3 py-1.5 rounded-full border text-[11px] font-mono font-semibold transition-all cursor-pointer ${
+            isLiveCondenseStream
+              ? 'bg-[#5EE0A0]/15 text-[#0E8F55] dark:text-[#5EE0A0] border-[#5EE0A0]/40 hover:bg-[#5EE0A0]/25'
+              : 'bg-[#FFB800]/15 text-[#855000] dark:text-[#FFC933] border-[#FFB800]/45 hover:bg-[#FFB800]/25'
+          }`}
+        >
+          <span
+            className={`h-2 w-2 rounded-full shrink-0 ${
+              isLiveCondenseStream ? 'bg-[#0E8F55] dark:bg-[#5EE0A0] animate-ping' : 'bg-[#FFB800]'
+            }`}
+          />
+          <span className="hidden sm:inline">{streamStatusLabel}</span>
+          <span className="sm:hidden">{isLiveCondenseStream ? 'Live' : 'Sandbox'}</span>
+        </button>
+
         <button
           onClick={toggleTheme}
           title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
@@ -229,12 +274,12 @@ export const Header: React.FC<HeaderProps> = ({
           {theme === 'dark' ? (
             <>
               <Sun className="h-3.5 w-3.5 text-[#FFB800]" />
-              <span className="font-mono font-medium text-[11px]">Light</span>
+              <span className="font-mono font-medium text-[11px] hidden lg:inline">Light</span>
             </>
           ) : (
             <>
               <Moon className="h-3.5 w-3.5 text-[#0A7F75]" />
-              <span className="font-mono font-medium text-[11px]">Dark</span>
+              <span className="font-mono font-medium text-[11px] hidden lg:inline">Dark</span>
             </>
           )}
         </button>
@@ -245,9 +290,9 @@ export const Header: React.FC<HeaderProps> = ({
           className="relative p-2 rounded-full text-[#4A5F5A] dark:text-[#97ACA6] hover:text-[#0D1B1E] dark:hover:text-[#E8F0EC] hover:bg-[#E3EAE5] dark:hover:bg-[#172A2F] transition-all cursor-pointer"
         >
           <Bell className="h-4 w-4" />
-          {unresolvedAlertsCount > 0 && (
+          {alertBadgeCount > 0 && (
             <span className="absolute top-1 right-1 h-4 w-4 rounded-full bg-[#C93216] dark:bg-[#FF6A4D] text-white text-[9px] font-mono font-bold flex items-center justify-center">
-              {unresolvedAlertsCount}
+              {alertBadgeCount}
             </span>
           )}
         </button>

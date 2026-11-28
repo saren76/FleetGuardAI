@@ -6,6 +6,7 @@ import {
   Sparkles,
   Radio,
   UserCheck,
+  Layers,
   LogOut,
   Sun,
   Moon,
@@ -20,6 +21,7 @@ export type SlimNavKey =
   | 'vehicles'
   | 'finance'
   | 'drivers'
+  | 'pipeline'
   | 'settings';
 
 interface SlimSidebarProps {
@@ -41,12 +43,12 @@ export const SlimSidebar: React.FC<SlimSidebarProps> = ({
     { key: 'dispatch' as SlimNavKey, icon: Radio, label: 'Geofences & Zones' },
     { key: 'messages' as SlimNavKey, icon: MessageSquare, label: 'Alerts & Incidents' },
     { key: 'finance' as SlimNavKey, icon: Sparkles, label: 'AI Insights' },
+    { key: 'pipeline' as SlimNavKey, icon: Layers, label: 'Kafka & Condense Stream' },
     { key: 'drivers' as SlimNavKey, icon: UserCheck, label: 'Drivers & Units' },
   ];
 
   return (
     <aside className="w-16 bg-[#0D181B] dark:bg-[#091113] border-r border-[#1B2D32] flex flex-col justify-between items-center py-5 select-none shrink-0 z-30">
-      {/* Top Brand Emblem */}
       <div className="flex flex-col items-center gap-6">
         <button
           type="button"
@@ -57,7 +59,6 @@ export const SlimSidebar: React.FC<SlimSidebarProps> = ({
           <BrandMark size={22} />
         </button>
 
-        {/* Navigation Icons */}
         <nav className="flex flex-col items-center gap-2" aria-label="Workspace navigation">
           {navItems.map((item) => {
             const Icon = item.icon;
@@ -83,7 +84,6 @@ export const SlimSidebar: React.FC<SlimSidebarProps> = ({
         </nav>
       </div>
 
-      {/* Bottom Controls: Theme Toggle & Sign out */}
       <div className="flex flex-col items-center gap-2 pt-4 border-t border-[#1B2D32]">
         <button
           type="button"

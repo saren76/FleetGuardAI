@@ -432,6 +432,56 @@ class GpsSimulatorEngine {
     return res;
   }
 
+  public applyExternalStreamFrame(
+    patches: Array<{
+      id: string;
+      lat: number;
+      lng: number;
+      speedKmh: number;
+      headingDeg: number;
+      fuelLevelPercent: number;
+      odometerKm: number;
+      status: Vehicle['status'];
+      address: string;
+    }>
+  ): void {
+    const nowIso = new Date().toISOString();
+    const patchMap = new Map(patches.map((p) => [p.id, p]));
+    this.vehicles = this.vehicles.map((v) => {
+      const p = patchMap.get(v.id);
+      if (!p) return v;
+      const nextLoc: Coordinates = {
+        lat: p.lat,
+        lng: p.lng,
+        address: p.address,
+        updated_at: nowIso,
+      };
+      if (p.status === 'active') {
+        const trail = this.breadcrumbs.get(v.id) || [];
+        const last = trail[trail.length - 1];
+        if (!last || last.lat !== p.lat || last.lng !== p.lng) {
+          trail.push(nextLoc);
+          if (trail.length > 20) trail.shift();
+          this.breadcrumbs.set(v.id, trail);
+        }
+      }
+      return {
+        ...v,
+        status: p.status,
+        speedKmh: p.speedKmh,
+        headingDeg: p.headingDeg,
+        fuelLevelPercent: p.fuelLevelPercent,
+        odometerKm: p.odometerKm,
+        location: nextLoc,
+      };
+    });
+
+    const breadcrumbsSnapshot = this.getAllBreadcrumbs();
+    this.tickListeners.forEach((listener) => {
+      listener([...this.vehicles], breadcrumbsSnapshot);
+    });
+  }
+
   private runLoop(): void {
     if (!this.isRunningState) return;
 

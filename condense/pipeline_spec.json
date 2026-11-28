@@ -1,0 +1,55 @@
+{
+  "application_name": "alexa_fleetguard_stream_pipeline",
+  "hackathon": "Configure 2026 (Zeliot & Bosch)",
+  "connector_count": 2,
+  "max_connectors_allowed": 10,
+  "kafka_cluster": {
+    "bootstrap_servers": "${KAFKA_BOOTSTRAP_SERVERS}",
+    "security_protocol": "SASL_PLAINTEXT",
+    "sasl_mechanism": "SCRAM-SHA-512",
+    "sasl_username": "alexa",
+    "sasl_password": "${KAFKA_SASL_PASSWORD}"
+  },
+  "nodes": [
+    {
+      "id": "source_kafka_telemetry",
+      "type": "kafka_source",
+      "topic": "alexa_vehicle_telemetry",
+      "consumer_group": "alexa_condense_pipeline_group",
+      "auto_offset_reset": "latest",
+      "schema_ref": "../schemas/vehicle_telemetry.schema.json"
+    },
+    {
+      "id": "transform_sanitize_coordinates",
+      "type": "custom_transform",
+      "depends_on": ["source_kafka_telemetry"],
+      "handler": "condense/transforms.py:sanitize_telemetry",
+      "rules": {
+        "latitude_range": [-90, 90],
+        "longitude_range": [-180, 180],
+        "min_speed_kmh": 0,
+        "max_speed_kmh": 250
+      }
+    },
+    {
+      "id": "transform_geofence_and_anomaly",
+      "type": "custom_transform",
+      "depends_on": ["transform_sanitize_coordinates"],
+      "handler": "condense/transforms.py:evaluate_geofences_and_anomalies",
+      "rules": {
+        "speed_violation_threshold_kmh": 90,
+        "sudden_stop_drop_kmh": 38,
+        "geofence_mode": "polygon_and_bbox"
+      }
+    },
+    {
+      "id": "sink_kafka_geofence_alerts",
+      "type": "kafka_sink",
+      "depends_on": ["transform_geofence_and_anomaly"],
+      "topic": "alexa_geofence_alerts",
+      "partition_key": "vehicle_id",
+      "schema_ref": "../schemas/geofence_alert.schema.json"
+    }
+  ]
+}
+
