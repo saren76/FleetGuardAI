@@ -18,7 +18,7 @@ FleetGuard AI is a real-time fleet tracking, telemetry ingestion, spatial geofen
 ```mermaid
 flowchart LR
   P["Synthetic Telemetry Generator\n(backend/telemetry_producer.py)"] -->|"1 Hz JSON\nSASL_PLAINTEXT / SCRAM-SHA-512"| K1[("Condense Kafka\nalexa_vehicle_telemetry")]
-  K1 -->|"Consumer Group:\nalexa_condense_pipeline_group"| C["Condense Cloud Transform App\n(alexa-fleetguard-stream v1.0.0)\nsanitize + polygon geofence + >90 km/h"]
+  K1 -->|"Consumer Group:\nalexa_condense_pipeline_group"| C["Condense Cloud Transform App\n(alexa-fleetguard-cep v1.0.1)\nsanitize + window + dwell + geofence"]
   C -->|"Enriched States & Alerts"| K2[("Condense Kafka\nalexa_geofence_alerts")]
   K2 -->|"CONDENSE_SINK_ONLY=true"| R["Sink Bridge Forwarder\n(backend/condense_local_runner.py)"]
   R -->|"POST /api/condense-sink"| S["Passive SSE Bridge\n(server/streamServer.mjs)"]
@@ -46,7 +46,7 @@ flowchart LR
 
 - `backend/telemetry_producer.py`: Standalone Python synthetic GPS generator producing JSON packets (`vehicle_id`, `latitude`, `longitude`, `speed_kmh`, `heading`, `fuel_or_battery_level`, `engine_status`, `timestamp`) with retry/reconnect logic and occasional simulated speed (`> 90 km/h`), sudden-stop, and restricted-zone breach anomalies.
 - `backend/condense_local_runner.py`: Local Kafka consumer/producer runner executing `condense/transforms.py` and forwarding sink payloads to the SSE bridge.
-- `condense/pipeline_spec.json`, `condense/transforms.py` & `condense/app/`: Deployed Condense Cloud stream transform application (`alexa-fleetguard-stream` v1.0.1, `Dockerfile` with offline `wheels/kafka_python_ng` support) performing coordinate sanitization, ray-casting polygon & bounding-box geofence evaluation, 10-event sliding-window speed analytics (`rolling_avg_speed_kmh`, `peak_speed_kmh`), extended yard dwell detection (`EXTENDED_DWELL`), energy drop detection (`ENERGY_DROP`), and > 90 km/h / sudden-stop anomaly detection.
+- `condense/pipeline_spec.json`, `condense/transforms.py` & `condense/app/`: Deployed Condense Cloud stream transform application (`alexa-fleetguard-cep` v1.0.1, `Dockerfile` with offline `wheels/kafka_python_ng` support) performing coordinate sanitization, ray-casting polygon & bounding-box geofence evaluation, 10-event sliding-window speed analytics (`rolling_avg_speed_kmh`, `peak_speed_kmh`), extended yard dwell detection (`EXTENDED_DWELL`), energy drop detection (`ENERGY_DROP`), and > 90 km/h / sudden-stop anomaly detection.
 - `tests/test_condense_transforms.py`: Automated `unittest` suite verifying stream sanitization, polygon geometry, deduplication, sliding windows, sudden braking, dwell, and energy drop rules.
 - `start_demo.ps1` & `start_demo.sh`: One-command cross-platform launchers starting the passive bridge, Kafka producer, Condense sink forwarder, and Vite frontend.
 - `schemas/vehicle_telemetry.schema.json` & `schemas/geofence_alert.schema.json`: Input and output JSON Schemas.
@@ -129,9 +129,9 @@ docker compose up --build
 - Stream Bridge Health & Topics: `http://localhost:8787/api/health`
 
 ### Judge Access to Condense Pipeline
-- **Condense Workspace / Environment:** `Alexa` (`centralindia` · Condense Core v3.0.0), published & running Transform application **`alexa-fleetguard-stream`** (`Version: 1.0.0`, HTTPS Server port `8080`)
+- **Condense Workspace / Environment:** `Alexa` (`centralindia` · Condense Core v3.0.0), published & running Transform application **`alexa-fleetguard-cep`** (`Version: 1.0.1`, HTTPS Server port `8080`)
 - **Kafka Topics:** `alexa_vehicle_telemetry` (source), `alexa_geofence_alerts` (sink)
-- **Cloud Round-Trip Verification:** Verified live telemetry produced to `alexa_vehicle_telemetry` is consumed and transformed by `alexa-fleetguard-stream` into `alexa_geofence_alerts` (`pipeline_stage: condense_geofence_evaluator`, emitting `geofence_breach` and `overspeed` alerts).
+- **Cloud Round-Trip Verification:** Verified live telemetry produced to `alexa_vehicle_telemetry` is consumed and transformed by `alexa-fleetguard-cep` (`v1.0.1`) into `alexa_geofence_alerts` (`window_metrics: {window_size: 2, rolling_avg_speed_kmh: 83.0, peak_speed_kmh: 104.0}`, emitting `geofence_breach` and `overspeed` alerts).
 - *(No passwords or tokens are stored in this repository; judges can inspect the workspace directly via organizer access or replay locally using `.env.example`.)*
 
 ---

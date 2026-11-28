@@ -213,7 +213,7 @@ export const StreamPipeline: React.FC = () => {
         <div className="text-[11px] font-mono uppercase font-bold text-[#4A5F5A] dark:text-[#97ACA6] mb-3 flex items-center justify-between">
           <span>Active Streaming Topology (No Batch / No CSV)</span>
           <span className="text-[#0E8F55] dark:text-[#5EE0A0]">
-            Condense App: alexa-fleetguard-stream v1.0.0 · Avg {overview.avgFleetSpeedKmh} km/h
+            Condense App: alexa-fleetguard-cep v1.0.1 · Avg {overview.avgFleetSpeedKmh} km/h
           </span>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs font-mono">
@@ -233,7 +233,7 @@ export const StreamPipeline: React.FC = () => {
           </div>
           <div className="p-2.5 rounded-xl bg-[#37D4C4]/10 border border-[#37D4C4]/40">
             <div className="text-[10px] text-[#0A7F75] dark:text-[#37D4C4] font-bold">3. CONDENSE TRANSFORM</div>
-            <div className="font-bold text-[#0D1B1E] dark:text-[#E8F0EC] truncate">alexa-fleetguard-stream</div>
+            <div className="font-bold text-[#0D1B1E] dark:text-[#E8F0EC] truncate">alexa-fleetguard-cep</div>
             <div className="text-[10px] text-[#4A5F5A] dark:text-[#97ACA6]">
               Win Avg {metrics.rollingAvgSpeedKmh ?? overview.avgFleetSpeedKmh} km/h · Dwell {metrics.maxDwellSeconds ?? 0}s
             </div>
