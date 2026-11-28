@@ -35,6 +35,8 @@ interface StreamContextType {
   connected: boolean;
   hasActiveEvents: boolean;
   sandboxFallback: boolean;
+  isReconnecting: boolean;
+  connectionNote: string | null;
   lastEventAt: string | null;
   streamRunning: boolean;
   emitHz: number;
@@ -44,7 +46,7 @@ interface StreamContextType {
   metrics: StreamMetrics;
   geofenceCounts: Record<string, number>;
   toggleSandboxFallback: () => void;
-  reconnectStream: () => void;
+  reconnectStream: () => Promise<void>;
   resolveAlert: (id: string) => Promise<void>;
   toggleStream: () => Promise<void>;
   setStreamHz: (hz: number) => Promise<void>;
@@ -86,6 +88,8 @@ export const StreamProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [connected, setConnected] = useState<boolean>(false);
   const [hasActiveEvents, setHasActiveEvents] = useState<boolean>(false);
   const [sandboxFallback, setSandboxFallback] = useState<boolean>(false);
+  const [isReconnecting, setIsReconnecting] = useState<boolean>(false);
+  const [connectionNote, setConnectionNote] = useState<string | null>(null);
   const [connectNonce, setConnectNonce] = useState<number>(0);
   const [lastEventAt, setLastEventAt] = useState<string | null>(null);
 
@@ -172,8 +176,11 @@ export const StreamProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const applyLiveFrame = useCallback(
     (data: Record<string, unknown>) => {
       const nowIso = new Date().toISOString();
+      gpsSimulator.pause();
       setConnected(true);
       setHasActiveEvents(true);
+      setIsReconnecting(false);
+      setConnectionNote(null);
       setLastEventAt(nowIso);
 
       if (typeof data.streamRunning === 'boolean') setStreamRunning(data.streamRunning);
@@ -307,7 +314,9 @@ export const StreamProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         es.addEventListener('snapshot', (ev: MessageEvent) => {
           if (disposed) return;
           const data = JSON.parse(ev.data) as Record<string, unknown>;
+          gpsSimulator.pause();
           setConnected(true);
+          setIsReconnecting(false);
           if (typeof data.streamRunning === 'boolean') setStreamRunning(data.streamRunning);
           if (typeof data.emitHz === 'number') setEmitHz(data.emitHz);
           if (typeof data.condenseDedupEnabled === 'boolean') {
@@ -319,11 +328,17 @@ export const StreamProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           if (data.metrics) {
             setMetrics((m) => ({ ...m, ...(data.metrics as Partial<StreamMetrics>) }));
           }
+          if (data.geofenceCounts) {
+            setGeofenceCounts(data.geofenceCounts as Record<string, number>);
+          }
           if (Array.isArray(data.messages)) {
             setMessages(data.messages as TopicMessage[]);
             if ((data.messages as TopicMessage[]).length > 0) {
               setHasActiveEvents(true);
               setLastEventAt(new Date().toISOString());
+              setConnectionNote(null);
+            } else {
+              setConnectionNote('Bridge connected · Waiting for Kafka/Condense telemetry');
             }
           }
         });
@@ -338,11 +353,15 @@ export const StreamProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           if (disposed) return;
           setConnected(false);
           setHasActiveEvents(false);
+          setIsReconnecting(false);
+          setConnectionNote('Bridge offline (127.0.0.1:8787) · Local sandbox active');
           es?.close();
         };
       } catch {
         setConnected(false);
         setHasActiveEvents(false);
+        setIsReconnecting(false);
+        setConnectionNote('Bridge offline (127.0.0.1:8787) · Local sandbox active');
       }
     }
 
@@ -353,32 +372,67 @@ export const StreamProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   }, [sandboxFallback, connectNonce, applyLiveFrame]);
 
-  // Listen to explicit manual simulator dispatches / resets only when in Sandbox Fallback mode
+  const isLiveCondense = connected && hasActiveEvents && !sandboxFallback;
+
+  // Run local sandbox fallback engine whenever no active external Condense stream is flowing
   useEffect(() => {
+    if (isLiveCondense) {
+      gpsSimulator.pause();
+      return;
+    }
+    if (streamRunning) {
+      gpsSimulator.setSpeedMultiplier(emitHz);
+      gpsSimulator.start();
+    } else {
+      gpsSimulator.pause();
+    }
     const unsubTick = gpsSimulator.onTick((updatedVehicles, updatedBreadcrumbs) => {
-      if (!sandboxFallback && connected) return;
+      if (connected && hasActiveEvents && !sandboxFallback) return;
       setVehicles(updatedVehicles);
       setBreadcrumbs(updatedBreadcrumbs);
     });
-    return () => unsubTick();
-  }, [sandboxFallback, connected]);
+    return () => {
+      unsubTick();
+      gpsSimulator.pause();
+    };
+  }, [isLiveCondense, sandboxFallback, connected, hasActiveEvents, streamRunning, emitHz]);
 
   const toggleSandboxFallback = () => {
     setSandboxFallback((prev) => {
       const next = !prev;
       if (!next) {
+        setStreamRunning(true);
+        setConnectionNote('Reconnecting to stream bridge...');
         setConnectNonce((n) => n + 1);
       } else {
         setConnected(false);
         setHasActiveEvents(false);
+        setConnectionNote('Simulated Sandbox Mode enabled');
       }
       return next;
     });
   };
 
-  const reconnectStream = () => {
+  const reconnectStream = async () => {
     setSandboxFallback(false);
-    setConnectNonce((n) => n + 1);
+    setStreamRunning(true);
+    setIsReconnecting(true);
+    setConnectionNote('Checking SSE bridge on 127.0.0.1:8787...');
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 2500);
+    try {
+      const res = await fetch(`${STREAM_BASE}/api/health`, { signal: controller.signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      setConnectNonce((n) => n + 1);
+    } catch {
+      setConnected(false);
+      setHasActiveEvents(false);
+      setIsReconnecting(false);
+      setConnectionNote('Bridge offline (127.0.0.1:8787) · Run npm run stream');
+    } finally {
+      window.clearTimeout(timer);
+    }
   };
 
   const resolveAlert = async (id: string) => {
@@ -389,18 +443,24 @@ export const StreamProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const toggleStream = async () => {
     const next = !streamRunning;
     setStreamRunning(next);
-    if (!sandboxFallback && connected) {
+    if (isLiveCondense) {
       await fetch(`${STREAM_BASE}/api/control`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ streamRunning: next }),
       }).catch(() => undefined);
+    } else if (next) {
+      gpsSimulator.setSpeedMultiplier(emitHz);
+      gpsSimulator.start();
+    } else {
+      gpsSimulator.pause();
     }
   };
 
   const setStreamHz = async (hz: number) => {
     setEmitHz(hz);
-    if (!sandboxFallback && connected) {
+    gpsSimulator.setSpeedMultiplier(hz);
+    if (connected && !sandboxFallback) {
       await fetch(`${STREAM_BASE}/api/control`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -412,7 +472,7 @@ export const StreamProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const toggleCondenseDedup = async () => {
     const next = !condenseDedupEnabled;
     setCondenseDedupEnabled(next);
-    if (!sandboxFallback && connected) {
+    if (connected && !sandboxFallback) {
       await fetch(`${STREAM_BASE}/api/control`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -422,7 +482,7 @@ export const StreamProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const injectStreamAnomaly = async (type: 'overspeed' | 'geofence_breach' | 'sudden_braking') => {
-    if (!sandboxFallback && connected) {
+    if (isLiveCondense) {
       await fetch(`${STREAM_BASE}/api/anomaly`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -451,6 +511,8 @@ export const StreamProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         connected,
         hasActiveEvents,
         sandboxFallback,
+        isReconnecting,
+        connectionNote,
         lastEventAt,
         streamRunning,
         emitHz,

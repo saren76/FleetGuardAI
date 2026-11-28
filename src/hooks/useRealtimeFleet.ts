@@ -15,7 +15,10 @@ export interface UseRealtimeFleetReturn {
   breadcrumbs: Record<string, Coordinates[]>;
   alerts: Alert[];
   isLiveCondenseStream: boolean;
+  isBridgeConnected: boolean;
   isSandboxMode: boolean;
+  isReconnecting: boolean;
+  connectionNote: string | null;
   streamStatusLabel: 'Live Condense Stream' | 'Simulated Sandbox Mode';
   lastEventAt: string | null;
   streamRunning: boolean;
@@ -28,7 +31,7 @@ export interface UseRealtimeFleetReturn {
   overview: RealtimeFleetOverview;
   resolveAlert: (id: string) => Promise<void>;
   toggleSandboxFallback: () => void;
-  reconnectStream: () => void;
+  reconnectStream: () => Promise<void>;
   toggleStream: () => Promise<void>;
   setStreamHz: (hz: number) => Promise<void>;
   toggleCondenseDedup: () => Promise<void>;
@@ -48,6 +51,8 @@ export function useRealtimeFleet(): UseRealtimeFleetReturn {
     connected,
     hasActiveEvents,
     sandboxFallback,
+    isReconnecting,
+    connectionNote,
     lastEventAt,
     streamRunning,
     emitHz,
@@ -103,7 +108,10 @@ export function useRealtimeFleet(): UseRealtimeFleetReturn {
     breadcrumbs,
     alerts,
     isLiveCondenseStream,
+    isBridgeConnected: connected && !sandboxFallback,
     isSandboxMode,
+    isReconnecting,
+    connectionNote,
     streamStatusLabel: isLiveCondenseStream
       ? 'Live Condense Stream'
       : 'Simulated Sandbox Mode',

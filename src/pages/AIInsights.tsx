@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { AIInsight } from '../types';
 import { aiService } from '../services/aiService';
 import { useRegion } from '../context/RegionContext';
+import { useRealtimeFleet } from '../hooks/useRealtimeFleet';
 import {
   Cpu,
   Sparkles,
@@ -13,11 +14,102 @@ import {
 
 export const AIInsights: React.FC = () => {
   const { region, regionVersion } = useRegion();
-  const [insights, setInsights] = useState<AIInsight[]>([]);
+  const {
+    vehicles,
+    alerts,
+    metrics,
+    overview,
+    isLiveCondenseStream,
+    streamStatusLabel,
+  } = useRealtimeFleet();
+  const [regionalInsights, setRegionalInsights] = useState<AIInsight[]>([]);
 
   useEffect(() => {
-    aiService.getInsights().then((res) => setInsights(res));
+    aiService.getInsights().then((res) => setRegionalInsights(res));
   }, [regionVersion]);
+
+  const insights = useMemo<AIInsight[]>(() => {
+    const unresolved = alerts.filter((a) => !a.resolved);
+    const fastestUnit = [...vehicles].sort((a, b) => b.speedKmh - a.speedKmh)[0];
+    const lowestHealthUnit = [...vehicles].sort(
+      (a, b) => a.batteryHealthPercent - b.batteryHealthPercent
+    )[0];
+    const lowestFuelUnit = [...vehicles].sort(
+      (a, b) => a.fuelLevelPercent - b.fuelLevelPercent
+    )[0];
+    const criticalAlert = unresolved.find(
+      (a) => a.severity === 'critical' || a.severity === 'high'
+    );
+
+    const dynamicInsights: AIInsight[] = [];
+
+    if (fastestUnit) {
+      const speeding = fastestUnit.speedKmh > 90;
+      dynamicInsights.push({
+        id: 'live-speed-telemetry',
+        title: speeding
+          ? `Overspeed Intervention Required (${Math.round(fastestUnit.speedKmh)} km/h)`
+          : 'Highway Velocity & Safety Corridor Nominal',
+        type: 'driver_safety',
+        confidenceScore: Number(Math.min(98.5, 91 + Math.min(metrics.condensedPublished, 75) * 0.1).toFixed(1)),
+        impact: speeding ? 'high' : 'low',
+        vehicleId: fastestUnit.id,
+        vehicleName: `${fastestUnit.name} (${fastestUnit.plateNumber})`,
+        summary: speeding
+          ? `Condense telemetry flagged ${fastestUnit.name} exceeding the 90 km/h safety governor at ${Math.round(fastestUnit.speedKmh)} km/h near ${fastestUnit.location.address || region.name}.`
+          : `Fleet average velocity is ${overview.avgFleetSpeedKmh} km/h across ${overview.activeVehicles} active units with ${overview.speedAnomalies} logged speed anomalies.`,
+        recommendation: speeding
+          ? `Contact driver ${fastestUnit.driver.name} immediately and throttle corridor dispatch until speed drops below 80 km/h.`
+          : 'Maintain green-wave corridor pacing along primary expressways to protect Fleet Safety Score.',
+        estimatedSavings: `Fleet Safety Score: ${overview.fleetSafetyScore}%`,
+        generatedAt: isLiveCondenseStream ? 'Live Condense Stream' : 'Sandbox Telemetry',
+      });
+    }
+
+    if (criticalAlert) {
+      dynamicInsights.push({
+        id: 'live-breach-risk',
+        title: `Active Incident Hotspot: ${criticalAlert.type.replace('_', ' ').toUpperCase()}`,
+        type: 'route_optimization',
+        confidenceScore: 96.4,
+        impact: 'high',
+        vehicleId: criticalAlert.vehicleId,
+        vehicleName: `${criticalAlert.vehicleName} (${criticalAlert.plateNumber})`,
+        summary: criticalAlert.message,
+        recommendation: `Verify perimeter clearance at ${criticalAlert.location.address} and acknowledge the alert once driver status is confirmed.`,
+        estimatedSavings: `${unresolved.length} unresolved alerts (${metrics.geofenceEvents} zone crossings)`,
+        generatedAt: criticalAlert.timestamp,
+      });
+    }
+
+    if (lowestHealthUnit && lowestFuelUnit) {
+      const target =
+        lowestFuelUnit.fuelLevelPercent < 25 ? lowestFuelUnit : lowestHealthUnit;
+      const isFuel = target.id === lowestFuelUnit.id && lowestFuelUnit.fuelLevelPercent < 25;
+      dynamicInsights.push({
+        id: 'live-ev-maintenance',
+        title: isFuel
+          ? `Low Energy Dispatch Warning (${Math.round(target.fuelLevelPercent)}%)`
+          : `Predictive Battery / SOH Check (${target.batteryHealthPercent}% SOH)`,
+        type: isFuel ? 'fuel_anomaly' : 'predictive_maintenance',
+        confidenceScore: 94.2,
+        impact: isFuel || target.batteryHealthPercent < 85 ? 'high' : 'medium',
+        vehicleId: target.id,
+        vehicleName: `${target.name} (${target.plateNumber})`,
+        summary: `Live telemetry reports ${target.name} at ${Math.round(target.fuelLevelPercent)}% energy reserve and ${target.batteryHealthPercent}% battery state-of-health.`,
+        recommendation: `Schedule replenishment or preventative inspection at ${region.hubNames[0]} after current corridor completion.`,
+        estimatedSavings: region.analysis.estimatedMonthlySavings,
+        generatedAt: streamStatusLabel,
+      });
+    }
+
+    return [...dynamicInsights, ...regionalInsights].slice(0, 6);
+  }, [vehicles, alerts, metrics, overview, region, regionalInsights, isLiveCondenseStream, streamStatusLabel]);
+
+  const liveConfidence = useMemo(
+    () => Number(Math.min(98.4, 91.5 + Math.min(metrics.condensedPublished, 69) * 0.1).toFixed(1)),
+    [metrics.condensedPublished]
+  );
 
   return (
     <div className="space-y-6">
@@ -35,7 +127,7 @@ export const AIInsights: React.FC = () => {
                   FleetGuard Predictive AI · {region.name}
                 </h2>
                 <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-[#37D4C4]/15 text-[#0A7F75] dark:text-[#37D4C4] border border-[#37D4C4]/30 flex items-center gap-1">
-                  <Sparkles className="h-3 w-3" /> NEURAL ACTIVE
+                  <Sparkles className="h-3 w-3" /> {isLiveCondenseStream ? 'LIVE CONDENSE STREAM' : 'STREAM DIAGNOSTICS'}
                 </span>
               </div>
               <p className="text-xs text-[#4A5F5A] dark:text-[#97ACA6] mt-0.5">
@@ -47,10 +139,10 @@ export const AIInsights: React.FC = () => {
           <div className="flex items-center gap-4 bg-[#EDF2EE] dark:bg-[#0D181B] px-4 py-3 rounded-xl border border-[#BFCDC6] dark:border-[#25393F]">
             <div>
               <span className="text-[10px] font-mono text-[#4A5F5A] dark:text-[#97ACA6] uppercase font-semibold block">
-                Estimated Fleet Savings
+                Safety / Savings
               </span>
               <span className="text-lg font-extrabold text-[#0E8F55] dark:text-[#5EE0A0] font-mono">
-                {region.analysis.estimatedMonthlySavings}
+                {overview.fleetSafetyScore}% · {region.analysis.estimatedMonthlySavings}
               </span>
             </div>
             <div className="h-8 w-px bg-[#BFCDC6] dark:bg-[#25393F]" />
@@ -59,7 +151,7 @@ export const AIInsights: React.FC = () => {
                 Model Confidence
               </span>
               <span className="text-lg font-extrabold text-[#0A7F75] dark:text-[#37D4C4] font-mono">
-                93.8%
+                {liveConfidence}%
               </span>
             </div>
           </div>

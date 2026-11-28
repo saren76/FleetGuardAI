@@ -898,7 +898,7 @@ export const LandingAuth: React.FC = () => {
   const handleOpenDemo = () => {
     setDoneState({
       title: 'Demo fleet opening',
-      sub: 'Launching the full FleetGuard AI cockpit with live Bengaluru fleet simulation, geofences, and AI diagnostics.',
+      sub: 'Launching the full FleetGuard AI cockpit with live Condense streaming, Bengaluru geofences, and AI diagnostics.',
       action: () => enterDemo(),
     });
     setTimeout(() => {
@@ -1121,7 +1121,7 @@ export const LandingAuth: React.FC = () => {
                   type="button"
                   onClick={handleOpenDemo}
                 >
-                  Open the 5-vehicle demo
+                  Launch Live Fleet Demo (No Login)
                 </button>
 
                 <p className="fg-swap">
@@ -1258,7 +1258,7 @@ export const LandingAuth: React.FC = () => {
                   type="button"
                   onClick={handleOpenDemo}
                 >
-                  Open the 5-vehicle demo
+                  Launch Live Fleet Demo (No Login)
                 </button>
 
                 <p className="fg-swap">

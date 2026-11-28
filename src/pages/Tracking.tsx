@@ -19,6 +19,9 @@ export const Tracking: React.FC = () => {
     vehicles: liveVehicles,
     breadcrumbs,
     isLiveCondenseStream,
+    isBridgeConnected,
+    isReconnecting,
+    connectionNote,
     streamRunning,
     emitHz,
     toggleStream,
@@ -50,8 +53,11 @@ export const Tracking: React.FC = () => {
         isRunning={streamRunning}
         speedMultiplier={emitHz}
         isLiveStream={isLiveCondenseStream}
+        isBridgeConnected={isBridgeConnected}
+        isReconnecting={isReconnecting}
+        connectionNote={connectionNote}
         onToggle={() => void toggleStream()}
-        onReset={reconnectStream}
+        onReset={() => void reconnectStream()}
         onSetMultiplier={(hz) => void setStreamHz(hz)}
         onTriggerAnomaly={(type) => void injectAnomaly(type)}
       />
@@ -90,11 +96,10 @@ export const Tracking: React.FC = () => {
               <button
                 key={filter}
                 onClick={() => setStatusFilter(filter)}
-                className={`px-3 py-1 rounded-lg text-xs font-mono font-semibold capitalize transition-colors cursor-pointer ${
-                  statusFilter === filter
-                    ? 'bg-[#FFB800] text-[#1A1300]'
-                    : 'text-[#4A5F5A] dark:text-[#97ACA6] hover:text-[#0D1B1E] dark:hover:text-[#E8F0EC]'
-                }`}
+                className={`px-3 py-1 rounded-lg text-xs font-mono font-semibold capitalize transition-colors cursor-pointer ${statusFilter === filter
+                  ? 'bg-[#FFB800] text-[#1A1300]'
+                  : 'text-[#4A5F5A] dark:text-[#97ACA6] hover:text-[#0D1B1E] dark:hover:text-[#E8F0EC]'
+                  }`}
               >
                 {filter}
               </button>

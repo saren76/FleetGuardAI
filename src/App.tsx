@@ -11,6 +11,7 @@ import { Geofences } from './pages/Geofences';
 import { Alerts } from './pages/Alerts';
 import { AIInsights } from './pages/AIInsights';
 import { StreamPipeline } from './pages/StreamPipeline';
+import { Drivers } from './pages/Drivers';
 import { LandingAuth } from './pages/LandingAuth';
 import { useRealtime } from './hooks/useRealtime';
 import { useRealtimeFleet } from './hooks/useRealtimeFleet';
@@ -54,8 +55,9 @@ const AppWorkspace: React.FC = () => {
           />
         );
       case 'vehicles':
-      case 'drivers':
         return <Tracking />;
+      case 'drivers':
+        return <Drivers onLocateVehicle={handleSelectVehicle} />;
       case 'dispatch':
         return <Geofences />;
       case 'messages':
