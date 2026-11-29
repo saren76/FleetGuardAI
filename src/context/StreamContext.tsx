@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
 import { useRegion } from './RegionContext';
+import { FleetRegion } from '../services/regionService';
 import { gpsSimulator } from '../simulation/gpsSimulator';
 import { geofenceService } from '../services/geofenceService';
 import { alertService } from '../services/alertService';
@@ -69,6 +70,25 @@ const STREAM_BASE =
   (import.meta.env.VITE_STREAM_BRIDGE_URL as string | undefined) || 'http://127.0.0.1:8787';
 const STREAM_WS_URL = import.meta.env.VITE_STREAM_WS_URL as string | undefined;
 
+const BENGALURU_ORIGIN = { lat: 12.9716, lng: 77.5946, spanDeg: 0.14 };
+
+function projectStreamCoords(
+  rawLat: number,
+  rawLng: number,
+  targetRegion: FleetRegion
+): { lat: number; lng: number } {
+  if (targetRegion.id === 'bengaluru-in') {
+    return { lat: rawLat, lng: rawLng };
+  }
+  const normLat = Math.max(-1.2, Math.min(1.2, (rawLat - BENGALURU_ORIGIN.lat) / BENGALURU_ORIGIN.spanDeg));
+  const normLng = Math.max(-1.2, Math.min(1.2, (rawLng - BENGALURU_ORIGIN.lng) / BENGALURU_ORIGIN.spanDeg));
+  const scale = targetRegion.spanDeg * 0.42;
+  return {
+    lat: Number((targetRegion.lat + normLat * scale).toFixed(6)),
+    lng: Number((targetRegion.lng + normLng * scale).toFixed(6)),
+  };
+}
+
 const DEFAULT_OFFSETS: Record<KafkaTopic, number> = {
   alexa_vehicle_telemetry: 0,
   alexa_geofence_alerts: 0,
@@ -116,6 +136,8 @@ export const StreamProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const breadcrumbsRef = useRef<Record<string, Coordinates[]>>(breadcrumbs);
   breadcrumbsRef.current = breadcrumbs;
   const speedWindowRef = useRef<Record<string, number[]>>({});
+  const regionRef = useRef<FleetRegion>(region);
+  regionRef.current = region;
 
   // Sync graceful fallback demo snapshot when region changes & push region config to external bridge
   useEffect(() => {
@@ -177,11 +199,19 @@ export const StreamProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             message: String(item.message || 'Condense geofence/anomaly alert'),
             timestamp: 'Just now',
             resolved: false,
-            location: {
-              lat: Number(p.latitude || region.lat),
-              lng: Number(p.longitude || region.lng),
-              address: String(item.geofence_name || region.name),
-            },
+            location: (() => {
+              const rawLat = Number(p.latitude || regionRef.current.lat);
+              const rawLng = Number(p.longitude || regionRef.current.lng);
+              const projected = projectStreamCoords(rawLat, rawLng, regionRef.current);
+              return {
+                lat: projected.lat,
+                lng: projected.lng,
+                address:
+                  regionRef.current.id === 'bengaluru-in'
+                    ? String(item.geofence_name || regionRef.current.name)
+                    : `${regionRef.current.name} (${String(item.geofence_name || 'Corridor')})`,
+              };
+            })(),
           };
           alertService.pushLiveAlert(alertObj);
           freshAlerts.push(alertObj);
@@ -229,17 +259,31 @@ export const StreamProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
 
       if (Array.isArray(data.fleet)) {
-        const patches = data.fleet as Array<{
-          id: string;
-          lat: number;
-          lng: number;
-          speedKmh: number;
-          headingDeg: number;
-          fuelLevelPercent: number;
-          odometerKm: number;
-          status: Vehicle['status'];
-          address: string;
-        }>;
+        const activeRegion = regionRef.current;
+        const patches = (
+          data.fleet as Array<{
+            id: string;
+            lat: number;
+            lng: number;
+            speedKmh: number;
+            headingDeg: number;
+            fuelLevelPercent: number;
+            odometerKm: number;
+            status: Vehicle['status'];
+            address: string;
+          }>
+        ).map((p) => {
+          const projected = projectStreamCoords(p.lat, p.lng, activeRegion);
+          return {
+            ...p,
+            lat: projected.lat,
+            lng: projected.lng,
+            address:
+              activeRegion.id === 'bengaluru-in'
+                ? p.address
+                : `${activeRegion.name} Logistics Corridor`,
+          };
+        });
         const patchMap = new Map(patches.map((p) => [p.id, p]));
         const fallbackWindowPatches: Record<string, VehicleWindowMetrics> = {};
         for (const p of patches) {
@@ -287,11 +331,26 @@ export const StreamProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
         setBreadcrumbs((prevTrail) => {
           const nextTrail: Record<string, Coordinates[]> = { ...prevTrail };
+          const maxJumpDeg = Math.max(0.035, activeRegion.spanDeg * 0.35);
           for (const p of patches) {
             if (p.status !== 'active') continue;
             const existing = nextTrail[p.id] ? [...nextTrail[p.id]] : [];
             const last = existing[existing.length - 1];
-            if (!last || last.lat !== p.lat || last.lng !== p.lng) {
+            const jumped = Boolean(
+              last &&
+                (Math.abs(last.lat - p.lat) > maxJumpDeg ||
+                  Math.abs(last.lng - p.lng) > maxJumpDeg)
+            );
+            if (jumped) {
+              nextTrail[p.id] = [
+                {
+                  lat: p.lat,
+                  lng: p.lng,
+                  address: p.address,
+                  updated_at: nowIso,
+                },
+              ];
+            } else if (!last || last.lat !== p.lat || last.lng !== p.lng) {
               existing.push({
                 lat: p.lat,
                 lng: p.lng,

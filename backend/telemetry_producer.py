@@ -235,9 +235,14 @@ def step_vehicle(v: SimulatedVehicle) -> Dict[str, Any]:
             if anomaly_kind == "OVERSPEED":
                 speed = round(random.uniform(96.0, 114.0), 1)
             elif anomaly_kind == "GEOFENCE_BREACH":
-                # Drift into BLR Airport Cargo restricted airside perimeter (13.1986, 77.7066)
-                lat = 13.1965 + random.uniform(-0.005, 0.005)
-                lng = 77.7040 + random.uniform(-0.005, 0.005)
+                if v.vehicle_id == "veh-004":
+                    # Smooth step inside BLR Airport Cargo restricted airside perimeter
+                    lat = 13.1965 + random.uniform(-0.004, 0.004)
+                    lng = 77.7040 + random.uniform(-0.004, 0.004)
+                else:
+                    # Slight corridor excursion (~400-800m) without long cross-city teleports
+                    lat += random.uniform(-0.006, 0.006)
+                    lng += random.uniform(-0.006, 0.006)
             elif anomaly_kind == "SUDDEN_STOP":
                 speed = round(random.uniform(0.0, 6.0), 1)
 

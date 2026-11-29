@@ -274,6 +274,14 @@ export const RealFleetMap: React.FC<RealFleetMapProps> = ({
 
     const trailColors = ['#5EE0A0', '#37D4C4', '#FF6A4D', '#FFB800', '#A78BFA'];
 
+    breadcrumbLinesRef.current.forEach((line, id) => {
+      const coords = breadcrumbs[id];
+      if (!coords || coords.length < 2) {
+        map.removeLayer(line);
+        breadcrumbLinesRef.current.delete(id);
+      }
+    });
+
     Object.entries(breadcrumbs).forEach(([vehicleId, coords], index) => {
       if (coords.length < 2) return;
       const latLngs = coords.map((c) => [c.lat, c.lng] as [number, number]);
