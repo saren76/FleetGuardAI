@@ -17,6 +17,13 @@ export interface TopicMessage {
   payload: Record<string, unknown>;
 }
 
+export interface VehicleWindowMetrics {
+  windowSize: number;
+  rollingAvgSpeedKmh: number;
+  peakSpeedKmh: number;
+  dwellSeconds: number;
+}
+
 export interface StreamMetrics {
   rawPublished: number;
   condensedPublished: number;
@@ -48,6 +55,7 @@ interface StreamContextType {
   messages: TopicMessage[];
   metrics: StreamMetrics;
   geofenceCounts: Record<string, number>;
+  windowMetrics: Record<string, VehicleWindowMetrics>;
   toggleSandboxFallback: () => void;
   reconnectStream: () => Promise<void>;
   resolveAlert: (id: string, resolutionAction?: string) => Promise<void>;
@@ -103,9 +111,11 @@ export const StreamProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [messages, setMessages] = useState<TopicMessage[]>([]);
   const [metrics, setMetrics] = useState<StreamMetrics>(DEFAULT_METRICS);
   const [geofenceCounts, setGeofenceCounts] = useState<Record<string, number>>({});
+  const [windowMetrics, setWindowMetrics] = useState<Record<string, VehicleWindowMetrics>>({});
 
   const breadcrumbsRef = useRef<Record<string, Coordinates[]>>(breadcrumbs);
   breadcrumbsRef.current = breadcrumbs;
+  const speedWindowRef = useRef<Record<string, number[]>>({});
 
   // Sync graceful fallback demo snapshot when region changes & push region config to external bridge
   useEffect(() => {
@@ -127,9 +137,20 @@ export const StreamProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const ingestAlertsFromMessages = useCallback(
     (incomingMsgs: TopicMessage[]) => {
       const freshAlerts: Alert[] = [];
+      const windowPatches: Record<string, VehicleWindowMetrics> = {};
       for (const m of incomingMsgs) {
         if (m.topic !== 'alexa_geofence_alerts') continue;
         const p = m.payload;
+        const vid = String(p.vehicle_id || '');
+        if (vid && p.window_metrics && typeof p.window_metrics === 'object') {
+          const wm = p.window_metrics as Record<string, unknown>;
+          windowPatches[vid] = {
+            windowSize: Math.max(1, Number(wm.window_size ?? 1)),
+            rollingAvgSpeedKmh: Number(wm.rolling_avg_speed_kmh ?? p.speed_kmh ?? 0),
+            peakSpeedKmh: Number(wm.peak_speed_kmh ?? p.speed_kmh ?? 0),
+            dwellSeconds: Number(wm.dwell_seconds ?? 0),
+          };
+        }
         const alertList = Array.isArray(p.alerts) ? (p.alerts as Record<string, unknown>[]) : [];
         for (const item of alertList) {
           const alertObj: Alert = {
@@ -165,6 +186,10 @@ export const StreamProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           alertService.pushLiveAlert(alertObj);
           freshAlerts.push(alertObj);
         }
+      }
+
+      if (Object.keys(windowPatches).length > 0) {
+        setWindowMetrics((prev) => ({ ...prev, ...windowPatches }));
       }
 
       if (freshAlerts.length > 0) {
@@ -216,6 +241,28 @@ export const StreamProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           address: string;
         }>;
         const patchMap = new Map(patches.map((p) => [p.id, p]));
+        const fallbackWindowPatches: Record<string, VehicleWindowMetrics> = {};
+        for (const p of patches) {
+          const hist = speedWindowRef.current[p.id] ? [...speedWindowRef.current[p.id]] : [];
+          hist.push(Number(p.speedKmh || 0));
+          if (hist.length > 10) hist.shift();
+          speedWindowRef.current[p.id] = hist;
+          const avg = Number((hist.reduce((s, v) => s + v, 0) / hist.length).toFixed(1));
+          const peak = Number(Math.max(...hist).toFixed(1));
+          fallbackWindowPatches[p.id] = {
+            windowSize: hist.length,
+            rollingAvgSpeedKmh: avg,
+            peakSpeedKmh: peak,
+            dwellSeconds: 0,
+          };
+        }
+        setWindowMetrics((prev) => {
+          const next = { ...prev };
+          for (const [id, wm] of Object.entries(fallbackWindowPatches)) {
+            if (!next[id]) next[id] = wm;
+          }
+          return next;
+        });
 
         setVehicles((prevVehicles) =>
           prevVehicles.map((v) => {
@@ -337,8 +384,10 @@ export const StreamProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             setGeofenceCounts(data.geofenceCounts as Record<string, number>);
           }
           if (Array.isArray(data.messages)) {
-            setMessages(data.messages as TopicMessage[]);
-            if ((data.messages as TopicMessage[]).length > 0) {
+            const snapMsgs = data.messages as TopicMessage[];
+            setMessages(snapMsgs);
+            if (snapMsgs.length > 0) {
+              ingestAlertsFromMessages(snapMsgs);
               setHasActiveEvents(true);
               setLastEventAt(new Date().toISOString());
               setConnectionNote(null);
@@ -532,6 +581,7 @@ export const StreamProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         messages,
         metrics,
         geofenceCounts,
+        windowMetrics,
         toggleSandboxFallback,
         reconnectStream,
         resolveAlert,

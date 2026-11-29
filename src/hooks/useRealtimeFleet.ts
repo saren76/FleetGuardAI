@@ -1,5 +1,11 @@
 import { useMemo } from 'react';
-import { useStream, KafkaTopic, TopicMessage, StreamMetrics } from '../context/StreamContext';
+import {
+  useStream,
+  KafkaTopic,
+  TopicMessage,
+  StreamMetrics,
+  VehicleWindowMetrics,
+} from '../context/StreamContext';
 import { Alert, Coordinates, Vehicle } from '../types';
 
 export interface RealtimeFleetOverview {
@@ -28,6 +34,7 @@ export interface UseRealtimeFleetReturn {
   messages: TopicMessage[];
   metrics: StreamMetrics;
   geofenceCounts: Record<string, number>;
+  windowMetrics: Record<string, VehicleWindowMetrics>;
   overview: RealtimeFleetOverview;
   resolveAlert: (id: string, resolutionAction?: string) => Promise<void>;
   toggleSandboxFallback: () => void;
@@ -61,6 +68,7 @@ export function useRealtimeFleet(): UseRealtimeFleetReturn {
     messages,
     metrics,
     geofenceCounts,
+    windowMetrics,
     resolveAlert,
     toggleSandboxFallback,
     reconnectStream,
@@ -123,6 +131,7 @@ export function useRealtimeFleet(): UseRealtimeFleetReturn {
     messages,
     metrics,
     geofenceCounts,
+    windowMetrics,
     overview,
     resolveAlert,
     toggleSandboxFallback,

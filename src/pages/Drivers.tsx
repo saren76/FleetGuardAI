@@ -9,6 +9,7 @@ import {
   Fuel,
   Award,
   AlertTriangle,
+  Clock,
 } from 'lucide-react';
 
 interface DriversProps {
@@ -20,12 +21,22 @@ interface DriverScoreRow {
   driver: DriverInfo;
   openIncidents: number;
   criticalIncidents: number;
+  rollingAvgSpeedKmh: number;
+  peakSpeedKmh: number;
+  dwellSeconds: number;
   safetyScore: number;
 }
 
 export const Drivers: React.FC<DriversProps> = ({ onLocateVehicle }) => {
-  const { vehicles, alerts, overview, isLiveCondenseStream, streamStatusLabel } =
-    useRealtimeFleet();
+  const {
+    vehicles,
+    alerts,
+    overview,
+    metrics,
+    windowMetrics,
+    isLiveCondenseStream,
+    streamStatusLabel,
+  } = useRealtimeFleet();
   const [filter, setFilter] = React.useState<'all' | 'flagged' | 'top'>('all');
 
   const rows = useMemo<DriverScoreRow[]>(() => {
@@ -34,21 +45,34 @@ export const Drivers: React.FC<DriversProps> = ({ onLocateVehicle }) => {
       .map((v) => {
         const unitAlerts = unresolved.filter((a) => a.vehicleId === v.id);
         const criticalCount = unitAlerts.filter((a) => a.severity === 'critical').length;
-        const overspeedPenalty = v.speedKmh > 90 ? 14 : 0;
+        const wm = windowMetrics[v.id];
+        const rollingAvgSpeedKmh = wm ? wm.rollingAvgSpeedKmh : Math.round(v.speedKmh);
+        const peakSpeedKmh = wm ? wm.peakSpeedKmh : Math.round(v.speedKmh);
+        const dwellSeconds = wm ? wm.dwellSeconds : 0;
+        const overspeedPenalty = v.speedKmh > 90 || peakSpeedKmh > 95 ? 14 : 0;
+        const dwellPenalty = dwellSeconds >= 15 ? 6 : 0;
         const sohPenalty = v.batteryHealthPercent < 85 ? 5 : 0;
         const rawScore =
-          100 - criticalCount * 15 - (unitAlerts.length - criticalCount) * 7 - overspeedPenalty - sohPenalty;
+          100 -
+          criticalCount * 15 -
+          (unitAlerts.length - criticalCount) * 7 -
+          overspeedPenalty -
+          dwellPenalty -
+          sohPenalty;
         const safetyScore = Math.max(38, Math.min(100, rawScore));
         return {
           vehicle: v,
           driver: v.driver,
           openIncidents: unitAlerts.length,
           criticalIncidents: criticalCount,
+          rollingAvgSpeedKmh,
+          peakSpeedKmh,
+          dwellSeconds,
           safetyScore,
         };
       })
       .sort((a, b) => a.safetyScore - b.safetyScore);
-  }, [vehicles, alerts]);
+  }, [vehicles, alerts, windowMetrics]);
 
   const filteredRows = rows.filter((row) => {
     if (filter === 'flagged') {
@@ -117,7 +141,7 @@ export const Drivers: React.FC<DriversProps> = ({ onLocateVehicle }) => {
       </div>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <div className="bg-[#F7FAF7] dark:bg-[#111D21] p-4 rounded-2xl border border-[#BFCDC6] dark:border-[#25393F] flex items-center justify-between">
           <div>
             <span className="font-mono text-xs text-[#4A5F5A] dark:text-[#97ACA6] uppercase font-semibold">
@@ -142,79 +166,107 @@ export const Drivers: React.FC<DriversProps> = ({ onLocateVehicle }) => {
           <AlertTriangle className="h-6 w-6 text-[#C93216] dark:text-[#FF6A4D]" />
         </div>
 
-        <div className="bg-[#F7FAF7] dark:bg-[#111D21] p-4 rounded-2xl border border-[#BFCDC6] dark:border-[#25393F] flex items-center justify-between">
+        <div className="bg-[#F7FAF7] dark:bg-[#111D21] p-4 rounded-2xl border border-[#37D4C4]/35 flex items-center justify-between">
           <div>
             <span className="font-mono text-xs text-[#4A5F5A] dark:text-[#97ACA6] uppercase font-semibold">
-              Avg Active Velocity
+              CEP Window Avg / Peak
             </span>
             <div className="text-2xl font-extrabold font-mono text-[#0A7F75] dark:text-[#37D4C4] mt-1">
-              {overview.avgFleetSpeedKmh} km/h
+              {metrics.rollingAvgSpeedKmh ?? overview.avgFleetSpeedKmh} / {metrics.peakSpeedKmh ?? overview.avgFleetSpeedKmh}{' '}
+              <span className="text-xs font-normal">km/h</span>
             </div>
           </div>
           <Gauge className="h-6 w-6 text-[#0A7F75] dark:text-[#37D4C4]" />
+        </div>
+
+        <div className="bg-[#F7FAF7] dark:bg-[#111D21] p-4 rounded-2xl border border-[#FFB800]/35 flex items-center justify-between">
+          <div>
+            <span className="font-mono text-xs text-[#4A5F5A] dark:text-[#97ACA6] uppercase font-semibold">
+              Max Yard Dwell
+            </span>
+            <div className="text-2xl font-extrabold font-mono text-[#855000] dark:text-[#FFB800] mt-1">
+              {metrics.maxDwellSeconds ?? 0}s
+            </div>
+          </div>
+          <Clock className="h-6 w-6 text-[#855000] dark:text-[#FFB800]" />
         </div>
       </div>
 
       {/* Driver Leaderboard Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-        {filteredRows.map(({ vehicle, driver, openIncidents, safetyScore }) => {
-          const isSpeeding = vehicle.speedKmh > 90;
-          const badgeColor =
-            safetyScore >= 90
-              ? 'text-[#0E8F55] dark:text-[#5EE0A0] bg-[#5EE0A0]/15 border-[#5EE0A0]/35'
-              : safetyScore >= 75
-              ? 'text-[#855000] dark:text-[#FFC933] bg-[#FFB800]/15 border-[#FFB800]/40'
-              : 'text-[#C93216] dark:text-[#FF6A4D] bg-[#FF6A4D]/15 border-[#FF6A4D]/40';
+        {filteredRows.map(
+          ({
+            vehicle,
+            driver,
+            openIncidents,
+            rollingAvgSpeedKmh,
+            peakSpeedKmh,
+            dwellSeconds,
+            safetyScore,
+          }) => {
+            const isSpeeding = vehicle.speedKmh > 90;
+            const badgeColor =
+              safetyScore >= 90
+                ? 'text-[#0E8F55] dark:text-[#5EE0A0] bg-[#5EE0A0]/15 border-[#5EE0A0]/35'
+                : safetyScore >= 75
+                ? 'text-[#855000] dark:text-[#FFC933] bg-[#FFB800]/15 border-[#FFB800]/40'
+                : 'text-[#C93216] dark:text-[#FF6A4D] bg-[#FF6A4D]/15 border-[#FF6A4D]/40';
 
-          return (
-            <div
-              key={vehicle.id}
-              className="bg-[#F7FAF7] dark:bg-[#111D21] rounded-2xl p-4 border border-[#BFCDC6] dark:border-[#25393F] hover:border-[#37D4C4] transition-all flex flex-col justify-between gap-3 shadow-sm"
-            >
-              <div className="space-y-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="text-sm font-bold text-[#0D1B1E] dark:text-[#E8F0EC]">
-                      {driver.name}
+            return (
+              <div
+                key={vehicle.id}
+                className="bg-[#F7FAF7] dark:bg-[#111D21] rounded-2xl p-4 border border-[#BFCDC6] dark:border-[#25393F] hover:border-[#37D4C4] transition-all flex flex-col justify-between gap-3 shadow-sm"
+              >
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="text-sm font-bold text-[#0D1B1E] dark:text-[#E8F0EC]">
+                        {driver.name}
+                      </div>
+                      <div className="text-[11px] font-mono text-[#4A5F5A] dark:text-[#97ACA6]">
+                        {vehicle.plateNumber} · Rating {driver.rating}★
+                      </div>
                     </div>
-                    <div className="text-[11px] font-mono text-[#4A5F5A] dark:text-[#97ACA6]">
-                      {vehicle.plateNumber} · Rating {driver.rating}★
+                    <span className={`text-xs font-mono font-extrabold px-2 py-0.5 rounded-lg border ${badgeColor}`}>
+                      {safetyScore}%
+                    </span>
+                  </div>
+
+                  <div className="text-xs text-[#4A5F5A] dark:text-[#97ACA6] truncate">
+                    {vehicle.name}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 text-[11px] font-mono bg-[#EDF2EE] dark:bg-[#0D181B] p-2.5 rounded-xl border border-[#BFCDC6] dark:border-[#1B2D32]">
+                    <div>
+                      <span className="text-[#4A5F5A] dark:text-[#97ACA6] block text-[10px]">Live Speed</span>
+                      <b className={isSpeeding ? 'text-[#C93216] dark:text-[#FF6A4D]' : 'text-[#0D1B1E] dark:text-[#E8F0EC]'}>
+                        {Math.round(vehicle.speedKmh)} km/h
+                      </b>
+                    </div>
+                    <div>
+                      <span className="text-[#4A5F5A] dark:text-[#97ACA6] block text-[10px]">10-Evt Avg / Peak</span>
+                      <b className="text-[#0A7F75] dark:text-[#37D4C4]">
+                        {Math.round(rollingAvgSpeedKmh)} / {Math.round(peakSpeedKmh)}
+                      </b>
+                    </div>
+                    <div>
+                      <span className="text-[#4A5F5A] dark:text-[#97ACA6] block text-[10px] flex items-center gap-0.5">
+                        <Fuel className="h-2.5 w-2.5" /> Energy · Dwell
+                      </span>
+                      <b className={dwellSeconds >= 15 ? 'text-[#855000] dark:text-[#FFB800]' : 'text-[#0D1B1E] dark:text-[#E8F0EC]'}>
+                        {Math.round(vehicle.fuelLevelPercent)}% · {dwellSeconds}s
+                      </b>
+                    </div>
+                    <div>
+                      <span className="text-[#4A5F5A] dark:text-[#97ACA6] block text-[10px] flex items-center gap-0.5">
+                        <ShieldAlert className="h-2.5 w-2.5" /> Open Alerts
+                      </span>
+                      <b className={openIncidents > 0 ? 'text-[#C93216] dark:text-[#FF6A4D]' : 'text-[#0E8F55] dark:text-[#5EE0A0]'}>
+                        {openIncidents}
+                      </b>
                     </div>
                   </div>
-                  <span className={`text-xs font-mono font-extrabold px-2 py-0.5 rounded-lg border ${badgeColor}`}>
-                    {safetyScore}%
-                  </span>
                 </div>
-
-                <div className="text-xs text-[#4A5F5A] dark:text-[#97ACA6] truncate">
-                  {vehicle.name}
-                </div>
-
-                <div className="grid grid-cols-3 gap-2 text-[11px] font-mono bg-[#EDF2EE] dark:bg-[#0D181B] p-2.5 rounded-xl border border-[#BFCDC6] dark:border-[#1B2D32]">
-                  <div>
-                    <span className="text-[#4A5F5A] dark:text-[#97ACA6] block text-[10px]">Speed</span>
-                    <b className={isSpeeding ? 'text-[#C93216] dark:text-[#FF6A4D]' : 'text-[#0D1B1E] dark:text-[#E8F0EC]'}>
-                      {Math.round(vehicle.speedKmh)} km/h
-                    </b>
-                  </div>
-                  <div>
-                    <span className="text-[#4A5F5A] dark:text-[#97ACA6] block text-[10px] flex items-center gap-0.5">
-                      <Fuel className="h-2.5 w-2.5" /> Fuel
-                    </span>
-                    <b className="text-[#0D1B1E] dark:text-[#E8F0EC]">
-                      {Math.round(vehicle.fuelLevelPercent)}%
-                    </b>
-                  </div>
-                  <div>
-                    <span className="text-[#4A5F5A] dark:text-[#97ACA6] block text-[10px] flex items-center gap-0.5">
-                      <ShieldAlert className="h-2.5 w-2.5" /> Alerts
-                    </span>
-                    <b className={openIncidents > 0 ? 'text-[#C93216] dark:text-[#FF6A4D]' : 'text-[#0E8F55] dark:text-[#5EE0A0]'}>
-                      {openIncidents}
-                    </b>
-                  </div>
-                </div>
-              </div>
 
               <div className="flex items-center justify-between pt-2 border-t border-[#D3DED8] dark:border-[#1B2D32] text-xs">
                 <span className="font-mono text-[10px] uppercase text-[#4A5F5A] dark:text-[#97ACA6]">

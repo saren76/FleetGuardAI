@@ -61,7 +61,7 @@ const AppWorkspace: React.FC = () => {
       case 'dispatch':
         return <Geofences />;
       case 'messages':
-        return <Alerts />;
+        return <Alerts onLocateVehicle={handleSelectVehicle} />;
       case 'finance':
         return <AIInsights />;
       case 'pipeline':

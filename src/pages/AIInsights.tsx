@@ -19,6 +19,7 @@ export const AIInsights: React.FC = () => {
     alerts,
     metrics,
     overview,
+    windowMetrics,
     isLiveCondenseStream,
     streamStatusLabel,
   } = useRealtimeFleet();
@@ -103,8 +104,51 @@ export const AIInsights: React.FC = () => {
       });
     }
 
+    const dwellEntries = Object.entries(windowMetrics).sort(
+      (a, b) => b[1].dwellSeconds - a[1].dwellSeconds
+    );
+    const highestDwell = dwellEntries[0];
+    const rollingAvg = metrics.rollingAvgSpeedKmh ?? overview.avgFleetSpeedKmh;
+    const peakSpeed = metrics.peakSpeedKmh ?? Math.round(fastestUnit?.speedKmh || rollingAvg);
+    const speedSpikeDelta = Math.max(0, Math.round(peakSpeed - rollingAvg));
+    const maxDwell = highestDwell ? highestDwell[1].dwellSeconds : metrics.maxDwellSeconds ?? 0;
+    const dwellUnit = highestDwell
+      ? vehicles.find((v) => v.id === highestDwell[0])
+      : undefined;
+
+    dynamicInsights.push({
+      id: 'live-condense-window-cep',
+      title:
+        maxDwell >= 15
+          ? `Condense Yard Dwell Optimization (${maxDwell}s Stationary)`
+          : speedSpikeDelta >= 20
+          ? `Windowed Speed Variance Alert (+${speedSpikeDelta} km/h Burst)`
+          : 'Condense 10-Event Sliding Window Stability',
+      type: 'fuel_anomaly',
+      confidenceScore: 95.8,
+      impact: maxDwell >= 15 || speedSpikeDelta >= 20 ? 'high' : 'low',
+      vehicleId: dwellUnit?.id || fastestUnit?.id || 'veh-001',
+      vehicleName: dwellUnit
+        ? `${dwellUnit.name} (${dwellUnit.plateNumber})`
+        : fastestUnit
+        ? `${fastestUnit.name} (${fastestUnit.plateNumber})`
+        : 'Fleet CEP Window',
+      summary:
+        maxDwell >= 15
+          ? `Stateful Condense CEP detected ${maxDwell}s idling inside a staging yard. Cutting unnecessary idle dwell recovers up to 1.8 L/hr fuel or 6% EV battery range.`
+          : `Condense 10-event sliding window measures rolling avg ${rollingAvg} km/h against ${peakSpeed} km/h peak speed (variance ${speedSpikeDelta} km/h).`,
+      recommendation:
+        maxDwell >= 15
+          ? 'Trigger automated dock-turnaround reminder to yard supervisor and clear bay congestion.'
+          : speedSpikeDelta >= 20
+          ? 'Enforce corridor cruise smoothing to trim peak braking torque and stabilize ETA variance.'
+          : 'Windowed kinematics remain stable across corridors with low aggressive acceleration wear.',
+      estimatedSavings: `Rolling Avg ${rollingAvg} · Peak ${peakSpeed} km/h · Dwell ${maxDwell}s`,
+      generatedAt: isLiveCondenseStream ? 'Condense CEP Window' : streamStatusLabel,
+    });
+
     return [...dynamicInsights, ...regionalInsights].slice(0, 6);
-  }, [vehicles, alerts, metrics, overview, region, regionalInsights, isLiveCondenseStream, streamStatusLabel]);
+  }, [vehicles, alerts, metrics, overview, windowMetrics, region, regionalInsights, isLiveCondenseStream, streamStatusLabel]);
 
   const liveConfidence = useMemo(
     () => Number(Math.min(98.4, 91.5 + Math.min(metrics.condensedPublished, 69) * 0.1).toFixed(1)),

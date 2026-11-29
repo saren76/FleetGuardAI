@@ -51,7 +51,7 @@ flowchart LR
 - `start_demo.ps1` & `start_demo.sh`: One-command cross-platform launchers starting the passive bridge, Kafka producer, Condense sink forwarder, and Vite frontend.
 - `schemas/vehicle_telemetry.schema.json` & `schemas/geofence_alert.schema.json`: Input and output JSON Schemas.
 - `server/streamServer.mjs`: Lightweight SSE + REST bridge (`http://127.0.0.1:8787`) serving live `alexa_vehicle_telemetry` and `alexa_geofence_alerts` events to the frontend (supports `BRIDGE_PASSIVE_MODE=true` so only live external Condense/Kafka sink events are forwarded).
-- `src/hooks/useRealtimeFleet.ts` & `src/context/StreamContext.tsx`: React streaming adapter ingesting live SSE/WebSocket payloads into Leaflet markers, movement trails, alert tables, and overview KPI cards, with a header status badge (`Live Condense Stream` vs `Simulated Sandbox Mode`).
+- `src/hooks/useRealtimeFleet.ts` & `src/context/StreamContext.tsx`: React streaming adapter ingesting live SSE/WebSocket payloads and per-vehicle Condense `window_metrics` into Leaflet markers, movement trails, rule-filtered alert queues, Driver Safety Scorecards, Predictive CEP Insights, and overview KPIs, with a header status badge (`Live Condense Stream` vs `Simulated Sandbox Mode`).
 
 ---
 
@@ -139,8 +139,8 @@ docker compose up --build
 ## Challenges, Limitations & Next Steps
 
 - **Simulation Boundary:** All vehicle GPS coordinates, fuel burn, and anomaly triggers (`OVERSPEED`, `GEOFENCE_BREACH`, `SUDDEN_STOP`) are synthetically generated in sandbox mode by `backend/telemetry_producer.py` in compliance with Configure 2026 safety rules (no real vehicles or hardware).
-- **Challenges & Limitations:** Handling shared-cluster broker reconnects safely with `BufferError` backpressure; currently geofence polygons are defined statically in `condense/transforms.py` while UI-created geofences live in-session.
-- **Next Steps:** Persist dynamic UI-drawn geofence polygons to Supabase/PostgreSQL so Condense transform nodes reload rules dynamically, and add driver safety scorecards backed by historical window aggregations.
+- **Challenges & Limitations:** Handling shared-cluster broker reconnects safely with `BufferError` backpressure; currently the 4 Bengaluru geofence polygons are defined statically in `condense/transforms.py` while UI-created custom geofences live in-session on the local bridge.
+- **Next Steps:** Persist dynamic UI-drawn geofence polygons to Supabase/PostgreSQL with hot-reload into Condense transform workers, and back long-term driver compliance logs with persistent historical storage.
 
 ---
 
@@ -152,12 +152,12 @@ docker compose up --build
   - `Leaflet` (BSD-2-Clause License)
   - `Tailwind CSS` (MIT License)
   - `Lucide React` (ISC License)
-  - `confluent-kafka` (Apache 2.0 License)
+  - `confluent-kafka` (Apache 2.0 License) & `kafka-python-ng` (LGPL License — used for pure-Python Windows compatibility and Condense Cloud worker image)
   - `@supabase/supabase-js` (MIT License)
   - Public map tiles from OpenStreetMap (ODbL) and Esri ArcGIS World Dark Gray / World Street / World Imagery.
 - **AI Tools Disclosure:**
   - **Tool Used:** Antigravity (Gemini) coding assistant.
-  - **What It Produced:** Refactored `useRealtimeFleet.ts` and `StreamContext.tsx`, scaffolded `backend/telemetry_producer.py`, `backend/condense_local_runner.py`, `condense/transforms.py`, JSON schemas (`schemas/`), `server/streamServer.mjs`, Docker configs, and documentation.
+  - **What It Produced:** Refactored `useRealtimeFleet.ts`, `StreamContext.tsx`, `Drivers.tsx`, `AIInsights.tsx`, `Alerts.tsx`, and `StreamPipeline.tsx`, and scaffolded `backend/telemetry_producer.py`, `backend/condense_local_runner.py`, `condense/transforms.py`, `condense/app/`, JSON schemas (`schemas/`), `tests/`, `server/streamServer.mjs`, Docker configs, and documentation.
   - **How We Verified It:** Validated automated Condense transform tests via `python -m unittest discover tests`, Python compilation via `py_compile`, Node syntax via `node --check server/streamServer.mjs`, TypeScript + Vite chunk-split build via `npx tsc --noEmit && npm run build`, passive `/api/condense-sink` health probes, and end-to-end Condense Cloud Kafka round-trips.
 
 ---

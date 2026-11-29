@@ -10,7 +10,21 @@ import {
   Check,
   Flame,
   Download,
+  Navigation,
 } from 'lucide-react';
+
+interface AlertsProps {
+  onLocateVehicle?: (vehicleId: string) => void;
+}
+
+const ALERT_TYPE_FILTERS: { id: string; label: string }[] = [
+  { id: 'all', label: 'All Types' },
+  { id: 'geofence_breach', label: 'Geofence' },
+  { id: 'overspeed', label: 'Overspeed' },
+  { id: 'sudden_braking', label: 'Sudden Stop' },
+  { id: 'idle_extended', label: 'Yard Dwell' },
+  { id: 'battery_low', label: 'Energy Drop' },
+];
 
 const DISPATCH_ACTIONS = [
   'Speed Governor Warning Sent',
@@ -29,9 +43,10 @@ function downloadBlob(filename: string, content: string, mimeType: string) {
   URL.revokeObjectURL(url);
 }
 
-export const Alerts: React.FC = () => {
+export const Alerts: React.FC<AlertsProps> = ({ onLocateVehicle }) => {
   const { alerts, resolveAlert, isLiveCondenseStream, streamStatusLabel } = useRealtimeFleet();
   const [severityFilter, setSeverityFilter] = useState<string>('all');
+  const [typeFilter, setTypeFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'open' | 'resolved'>('all');
   const [selectedActions, setSelectedActions] = useState<Record<string, string>>({});
 
@@ -67,11 +82,12 @@ export const Alerts: React.FC = () => {
 
   const filtered = alerts.filter((a) => {
     const matchesSeverity = severityFilter === 'all' || a.severity === severityFilter;
+    const matchesType = typeFilter === 'all' || a.type === typeFilter;
     const matchesStatus =
       statusFilter === 'all' ||
       (statusFilter === 'open' && !a.resolved) ||
       (statusFilter === 'resolved' && a.resolved);
-    return matchesSeverity && matchesStatus;
+    return matchesSeverity && matchesType && matchesStatus;
   });
 
   const criticalCount = alerts.filter((a) => a.severity === 'critical' && !a.resolved).length;
@@ -191,6 +207,22 @@ export const Alerts: React.FC = () => {
             ))}
           </div>
 
+          <div className="flex flex-wrap items-center gap-1 bg-[#EDF2EE] dark:bg-[#0D181B] p-1 rounded-xl border border-[#BFCDC6] dark:border-[#25393F]">
+            {ALERT_TYPE_FILTERS.map((tf) => (
+              <button
+                key={tf.id}
+                onClick={() => setTypeFilter(tf.id)}
+                className={`px-2 py-1 rounded-lg text-[11px] font-mono font-semibold transition-colors cursor-pointer ${
+                  typeFilter === tf.id
+                    ? 'bg-[#5EE0A0] text-[#091113]'
+                    : 'text-[#4A5F5A] dark:text-[#97ACA6] hover:text-[#0D1B1E] dark:hover:text-[#E8F0EC]'
+                }`}
+              >
+                {tf.label}
+              </button>
+            ))}
+          </div>
+
           <div className="flex items-center gap-1.5">
             <button
               type="button"
@@ -260,6 +292,9 @@ export const Alerts: React.FC = () => {
                       >
                         {alert.severity}
                       </span>
+                      <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-[#EDF2EE] dark:bg-[#0D181B] border border-[#BFCDC6] dark:border-[#25393F] text-[#4A5F5A] dark:text-[#97ACA6]">
+                        {alert.type.replace('_', ' ')}
+                      </span>
                     </div>
 
                     <p className="text-xs text-[#4A5F5A] dark:text-[#97ACA6] mb-1.5 leading-relaxed">
@@ -281,6 +316,16 @@ export const Alerts: React.FC = () => {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0 md:self-center pl-12 md:pl-0">
+                  {onLocateVehicle && (
+                    <button
+                      type="button"
+                      onClick={() => onLocateVehicle(alert.vehicleId)}
+                      className="px-2.5 py-2 rounded-xl bg-[#EDF2EE] dark:bg-[#0D181B] border border-[#BFCDC6] dark:border-[#25393F] hover:border-[#37D4C4] text-[11px] font-mono font-bold text-[#0D1B1E] dark:text-[#E8F0EC] flex items-center gap-1 cursor-pointer"
+                    >
+                      <Navigation className="h-3.5 w-3.5 text-[#0A7F75] dark:text-[#37D4C4]" />
+                      <span>Locate</span>
+                    </button>
+                  )}
                   {alert.resolved ? (
                     <div className="flex flex-col items-end gap-1">
                       <span className="text-xs text-[#0E8F55] dark:text-[#5EE0A0] flex items-center gap-1 font-mono font-semibold px-3 py-1.5 rounded-xl bg-[#5EE0A0]/15 border border-[#5EE0A0]/30">
