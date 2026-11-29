@@ -101,12 +101,21 @@ export const RealFleetMap: React.FC<RealFleetMapProps> = ({
     const map = mapInstanceRef.current;
     if (!map) return;
 
-    if (vehicles.length > 0) {
-      const latLngs = vehicles.map((v) => [v.location.lat, v.location.lng] as [number, number]);
+    const maxSpan = Math.max(0.8, region.spanDeg * 2.5);
+    const inRegionVehicles = vehicles.filter(
+      (v) =>
+        Math.abs(v.location.lat - region.lat) <= maxSpan &&
+        Math.abs(v.location.lng - region.lng) <= maxSpan
+    );
+
+    if (inRegionVehicles.length > 0) {
+      const latLngs = inRegionVehicles.map(
+        (v) => [v.location.lat, v.location.lng] as [number, number]
+      );
       const bounds = L.latLngBounds(latLngs);
       map.fitBounds(bounds.pad(0.18), { maxZoom: region.maxZoom, animate: true });
     } else {
-      map.flyTo([region.lat, region.lng], region.maxZoom, { animate: true });
+      map.flyTo([region.lat, region.lng], region.maxZoom, { animate: true, duration: 0.9 });
     }
   }, [vehicles, region]);
 
@@ -117,13 +126,17 @@ export const RealFleetMap: React.FC<RealFleetMapProps> = ({
     }
   }, [vehicles, fitFleetBounds]);
 
-  // Refit map whenever the user switches to a different city / state / country
+  // Refit map directly to the chosen region center whenever switching cities / states / countries
   useEffect(() => {
     if (lastRegionVersionRef.current !== regionVersion) {
       lastRegionVersionRef.current = regionVersion;
-      fitFleetBounds();
+      const map = mapInstanceRef.current;
+      if (!map) return;
+      breadcrumbLinesRef.current.forEach((line) => map.removeLayer(line));
+      breadcrumbLinesRef.current.clear();
+      map.flyTo([region.lat, region.lng], region.maxZoom, { animate: true, duration: 0.9 });
     }
-  }, [regionVersion, fitFleetBounds]);
+  }, [regionVersion, region.lat, region.lng, region.maxZoom]);
 
   const flyToVehicle = useCallback(
     (targetVehicle: Vehicle) => {
