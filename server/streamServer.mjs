@@ -500,6 +500,10 @@ const server = http.createServer(async (req, res) => {
   // Condense Webhook / HTTP Sink endpoint receiving alexa_geofence_alerts events
   if (req.method === 'POST' && url.pathname === '/api/condense-sink') {
     const evt = await readJsonBody(req);
+    if (!streamRunning) {
+      sendJson(res, 200, { ok: true, paused: true });
+      return;
+    }
     if (evt && evt.vehicle_id) {
       const msg = publishToTopic(ALERTS_TOPIC, evt.vehicle_id, evt);
       metrics.condensedPublished++;
@@ -622,12 +626,16 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'POST' && url.pathname === '/api/anomaly') {
     const body = await readJsonBody(req);
+    streamRunning = true;
     const target = fleet.find((v) => v.status === 'active') || fleet[0];
     if (target) {
       if (body.type === 'overspeed') target.speed = 108;
       if (body.type === 'geofence_breach') {
-        target.lat = 13.1965;
-        target.lng = 77.704;
+        const restricted =
+          activeGeofences.find((g) => g.category === 'restricted') ||
+          activeGeofences[activeGeofences.length - 1];
+        target.lat = restricted?.center?.lat ?? 13.1965;
+        target.lng = restricted?.center?.lng ?? 77.704;
       }
       if (body.type === 'sudden_braking') target.speed = 5;
       const generated = [];
@@ -645,9 +653,12 @@ const server = http.createServer(async (req, res) => {
       };
       processInputPacket(packet, generated);
       broadcastEvent('telemetry', {
+        streamRunning,
+        forceApply: true,
         topicOffsets,
         metrics: buildMetricsPayload(),
         geofenceCounts: computeGeofenceCounts(),
+        fleet: [toFleetPatchFromEvent(packet, `${activeRegion.name} Corridor`)],
         messages: generated,
       });
     }

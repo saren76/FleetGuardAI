@@ -80,6 +80,13 @@ function projectStreamCoords(
   if (targetRegion.id === 'bengaluru-in') {
     return { lat: rawLat, lng: rawLng };
   }
+  const regionEnvelope = Math.max(0.8, targetRegion.spanDeg * 2.5);
+  if (
+    Math.abs(rawLat - targetRegion.lat) <= regionEnvelope &&
+    Math.abs(rawLng - targetRegion.lng) <= regionEnvelope
+  ) {
+    return { lat: rawLat, lng: rawLng };
+  }
   const normLat = Math.max(-1.2, Math.min(1.2, (rawLat - BENGALURU_ORIGIN.lat) / BENGALURU_ORIGIN.spanDeg));
   const normLng = Math.max(-1.2, Math.min(1.2, (rawLng - BENGALURU_ORIGIN.lng) / BENGALURU_ORIGIN.spanDeg));
   const scale = targetRegion.spanDeg * 0.42;
@@ -138,6 +145,8 @@ export const StreamProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const speedWindowRef = useRef<Record<string, number[]>>({});
   const regionRef = useRef<FleetRegion>(region);
   regionRef.current = region;
+  const streamRunningRef = useRef<boolean>(streamRunning);
+  streamRunningRef.current = streamRunning;
 
   // Sync graceful fallback demo snapshot when region changes & push region config to external bridge
   useEffect(() => {
@@ -244,6 +253,9 @@ export const StreamProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setLastEventAt(nowIso);
 
       if (typeof data.streamRunning === 'boolean') setStreamRunning(data.streamRunning);
+      if (!streamRunningRef.current && data.streamRunning !== true && !data.forceApply) {
+        return;
+      }
       if (typeof data.emitHz === 'number') setEmitHz(data.emitHz);
       if (typeof data.condenseDedupEnabled === 'boolean') {
         setCondenseDedupEnabled(data.condenseDedupEnabled);
@@ -561,6 +573,7 @@ export const StreamProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const toggleStream = async () => {
     const next = !streamRunning;
+    streamRunningRef.current = next;
     setStreamRunning(next);
     if (isLiveCondense) {
       await fetch(`${STREAM_BASE}/api/control`, {
@@ -601,6 +614,8 @@ export const StreamProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   };
 
   const injectStreamAnomaly = async (type: 'overspeed' | 'geofence_breach' | 'sudden_braking') => {
+    streamRunningRef.current = true;
+    setStreamRunning(true);
     if (isLiveCondense) {
       await fetch(`${STREAM_BASE}/api/anomaly`, {
         method: 'POST',
@@ -609,6 +624,8 @@ export const StreamProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }).catch(() => undefined);
     } else {
       const alert = gpsSimulator.triggerAnomaly(type);
+      setVehicles(gpsSimulator.getVehicles());
+      setBreadcrumbs(gpsSimulator.getAllBreadcrumbs());
       if (alert) {
         alertService.pushLiveAlert(alert);
         setAlerts((prev) => [alert, ...prev]);

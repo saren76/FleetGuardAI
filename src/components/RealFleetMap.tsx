@@ -41,6 +41,7 @@ export const RealFleetMap: React.FC<RealFleetMapProps> = ({
   const baseTileLayerRef = useRef<L.TileLayer | null>(null);
   const hasFitInitialBounds = useRef<boolean>(false);
   const lastRegionVersionRef = useRef<number>(regionVersion);
+  const pendingPopupIdRef = useRef<string | null>(selectedVehicleId || 'veh-001');
 
   const [activeLayer, setActiveLayer] = useState<'theme' | 'osm' | 'satellite'>('theme');
   const [showGeofences, setShowGeofences] = useState<boolean>(true);
@@ -134,26 +135,43 @@ export const RealFleetMap: React.FC<RealFleetMapProps> = ({
       if (!map) return;
       breadcrumbLinesRef.current.forEach((line) => map.removeLayer(line));
       breadcrumbLinesRef.current.clear();
+      const targetPopupId = selectedVehicle?.id || 'veh-001';
+      pendingPopupIdRef.current = targetPopupId;
       map.flyTo([region.lat, region.lng], region.maxZoom, { animate: true, duration: 0.9 });
+      map.once('moveend', () => {
+        const m = markersRef.current.get(targetPopupId);
+        if (m) {
+          m.setZIndexOffset(1000);
+          m.openPopup();
+          pendingPopupIdRef.current = null;
+        }
+      });
     }
-  }, [regionVersion, region.lat, region.lng, region.maxZoom]);
+  }, [regionVersion, region.lat, region.lng, region.maxZoom, selectedVehicle?.id]);
 
   const flyToVehicle = useCallback(
     (targetVehicle: Vehicle) => {
       const map = mapInstanceRef.current;
       if (!map) return;
 
+      pendingPopupIdRef.current = targetVehicle.id;
       const targetZoom = Math.max(region.maxZoom + 1, 13);
       map.flyTo([targetVehicle.location.lat, targetVehicle.location.lng], targetZoom, {
         animate: true,
-        duration: 1.0,
+        duration: 0.9,
       });
 
-      const marker = markersRef.current.get(targetVehicle.id);
-      if (marker) {
-        marker.setZIndexOffset(1000);
-        marker.openPopup();
-      }
+      const openTargetPopup = () => {
+        const marker = markersRef.current.get(targetVehicle.id);
+        if (marker) {
+          marker.setZIndexOffset(1000);
+          marker.openPopup();
+          pendingPopupIdRef.current = null;
+        }
+      };
+
+      openTargetPopup();
+      map.once('moveend', openTargetPopup);
     },
     [region.maxZoom]
   );
@@ -242,11 +260,20 @@ export const RealFleetMap: React.FC<RealFleetMapProps> = ({
 
       let marker = markersRef.current.get(vehicle.id);
       if (marker) {
+        const wasPopupOpen = marker.isPopupOpen();
         marker.setLatLng([vehicle.location.lat, vehicle.location.lng]);
         marker.setIcon(divIcon);
         marker.setPopupContent(popupHtml);
-        if (isSelected) {
+        if (isSelected || wasPopupOpen) {
           marker.setZIndexOffset(1000);
+        }
+        if (wasPopupOpen || pendingPopupIdRef.current === vehicle.id) {
+          if (!marker.isPopupOpen()) {
+            marker.openPopup();
+          }
+          if (pendingPopupIdRef.current === vehicle.id) {
+            pendingPopupIdRef.current = null;
+          }
         }
       } else {
         marker = L.marker([vehicle.location.lat, vehicle.location.lng], { icon: divIcon })
@@ -257,10 +284,15 @@ export const RealFleetMap: React.FC<RealFleetMapProps> = ({
           })
           .addTo(map)
           .on('click', () => {
+            pendingPopupIdRef.current = vehicle.id;
             onSelectVehicle?.(vehicle);
           });
-        if (isSelected) {
+        if (isSelected || pendingPopupIdRef.current === vehicle.id) {
           marker.setZIndexOffset(1000);
+          marker.openPopup();
+          if (pendingPopupIdRef.current === vehicle.id) {
+            pendingPopupIdRef.current = null;
+          }
         }
         markersRef.current.set(vehicle.id, marker);
       }
